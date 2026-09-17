@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
-import 'package:pawku/features/onboarding/onboarding_screen.dart';
+import 'package:pawku/core/auth_gate.dart';
 import 'package:pawku/features/auth/login_screen.dart';
 import 'package:pawku/features/auth/register_screen.dart';
+import 'package:pawku/features/home/home_screen.dart';
+import 'package:pawku/features/cat_profile/cat_list_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,35 +22,15 @@ class MyApp extends StatelessWidget {
       title: 'PawKu',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const OnboardingScreen(),
+      // AuthGate yang nentuin halaman pertama:
+      // belum login -> Onboarding, udah login -> dashboard sesuai role
+      home: const AuthGate(),
       routes: {
         '/login': (context) => const LoginScreen(),
         '/register': (context) => const RegisterScreen(),
+        '/home': (context) => const HomeScreen(),
+        '/cats': (context) => const CatListScreen(),
       },
-    );
-  }
-}
-
-class ConnectionTestPage extends StatelessWidget {
-  const ConnectionTestPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('PawKu')),
-      body: const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.pets, size: 64, color: Colors.deepPurple),
-            SizedBox(height: 16),
-            Text(
-              'Supabase berhasil terhubung!',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

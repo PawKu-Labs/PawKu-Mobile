@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/auth/widgets/auth_header.dart';
 
 enum UserRole { pemilikKucing, petshop }
+
+extension UserRoleValue on UserRole {
+  /// Harus cocok sama check constraint kolom role di tabel profiles
+  String get value =>
+      this == UserRole.pemilikKucing ? 'pemilik_kucing' : 'petshop';
+}
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -12,6 +20,7 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
+  final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -32,6 +41,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleRegister() async {
+    if (!_formKey.currentState!.validate()) return;
+
     if (_passwordController.text != _confirmPasswordController.text) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Password dan konfirmasi tidak sama')),
@@ -41,21 +52,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _isLoading = true);
     try {
-      // TODO: ganti dengan panggilan Supabase Auth beneran, misal:
-      // final res = await SupabaseConfig.client.auth.signUp(
-      //   email: _emailController.text.trim(),
-      //   password: _passwordController.text,
-      //   data: {
-      //     'username': _usernameController.text.trim(),
-      //     'role': _selectedRole.name,
-      //   },
-      // );
-      // Navigator.of(context).pushReplacementNamed('/login');
+      await supabase.auth.signUp(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        data: {
+          'username': _usernameController.text.trim(),
+          'role': _selectedRole.value,
+        },
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Registrasi berhasil! Cek email buat verifikasi.'),
+          ),
+        );
+        Navigator.of(context).canPop()
+            ? Navigator.of(context).pop()
+            : Navigator.of(context).pushReplacementNamed('/login');
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Daftar gagal: ${e.message}')));
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Daftar gagal: $e')));
+        ).showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $e')));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -72,28 +97,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
+          child: Form(
+            key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const AuthHeader(titlePrefix: 'Daftar ke akun '),
-              TextField(
+              TextFormField(
                 controller: _usernameController,
                 decoration: const InputDecoration(
                   labelText: 'Username',
                   border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Username wajib diisi';
+                  }
+                  if (value.trim().length < 3) {
+                    return 'Username minimal 3 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextFormField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(
                   labelText: 'Email',
                   border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  final v = value?.trim() ?? '';
+                  if (v.isEmpty) return 'Email wajib diisi';
+                  final emailRegex = RegExp(r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$');
+                  if (!emailRegex.hasMatch(v)) return 'Format email tidak valid';
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextFormField(
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(
@@ -109,9 +153,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         setState(() => _obscurePassword = !_obscurePassword),
                   ),
                 ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Password wajib diisi';
+                  }
+                  if (value.length < 6) {
+                    return 'Password minimal 6 karakter';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextFormField(
                 controller: _confirmPasswordController,
                 obscureText: _obscureConfirmPassword,
                 decoration: InputDecoration(
@@ -129,6 +182,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                 ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Konfirmasi password wajib diisi';
+                  }
+                  if (value != _passwordController.text) {
+                    return 'Password tidak sama';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 16),
               Text('Daftar sebagai', style: Theme.of(context).textTheme.bodyMedium),
@@ -224,6 +286,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),

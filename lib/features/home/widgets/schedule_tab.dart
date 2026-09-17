@@ -1,0 +1,341 @@
+import 'package:flutter/material.dart';
+import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/cat_profile/models/cat_model.dart';
+import 'package:pawku/features/cat_profile/services/cat_service.dart';
+import 'package:pawku/features/health_tracker/models/health_models.dart';
+import 'package:pawku/features/health_tracker/services/health_service.dart';
+import 'package:pawku/features/health_tracker/cat_picker.dart';
+import 'package:pawku/features/health_tracker/reminder_screen.dart';
+import 'package:pawku/features/health_tracker/vaccine_screen.dart';
+import 'package:pawku/features/health_tracker/weight_screen.dart';
+import 'package:pawku/features/health_tracker/pregnancy_screen.dart';
+
+/// Tab Jadwal — menampilkan semua pengingat aktif dari seluruh kucing
+/// milik user (tabel reminders), plus pintu masuk buat bikin jadwal baru.
+class ScheduleTab extends StatefulWidget {
+  const ScheduleTab({super.key});
+
+  @override
+  State<ScheduleTab> createState() => _ScheduleTabState();
+}
+
+class _ScheduleTabState extends State<ScheduleTab> {
+  final _healthService = HealthService();
+  final _catService = CatService();
+  int _segment = 0;
+  late Future<_ScheduleData> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    setState(() {
+      _future = _fetch();
+    });
+  }
+
+  Future<_ScheduleData> _fetch() async {
+    final reminders = await _healthService.getAllActiveReminders();
+    final cats = await _catService.getMyCats();
+    return _ScheduleData(reminders: reminders, cats: cats);
+  }
+
+  IconData _iconFor(String type) {
+    switch (type) {
+      case 'feeding':
+        return Icons.restaurant_outlined;
+      case 'bathing':
+        return Icons.shower_outlined;
+      case 'weight_update':
+        return Icons.monitor_weight_outlined;
+      default:
+        return Icons.notifications_outlined;
+    }
+  }
+
+  Color _colorFor(String type) {
+    switch (type) {
+      case 'feeding':
+        return AppColors.feeding;
+      case 'bathing':
+        return AppColors.bathing;
+      case 'weight_update':
+        return AppColors.weightAccent;
+      default:
+        return AppColors.primary;
+    }
+  }
+
+  String _labelFor(String type) {
+    switch (type) {
+      case 'feeding':
+        return 'Jadwal Makan';
+      case 'bathing':
+        return 'Jadwal Mandi';
+      case 'weight_update':
+        return 'Update Berat Badan';
+      default:
+        return type;
+    }
+  }
+
+  Future<void> _goWithCatPicker(
+    List<Cat> cats,
+    Widget Function(Cat) builder,
+  ) async {
+    if (cats.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tambah profil kucing dulu ya')),
+      );
+      return;
+    }
+    final cat = await showCatPicker(context, cats);
+    if (cat == null || !mounted) return;
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => builder(cat)));
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<_ScheduleData>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: Text('Gagal memuat: ${snapshot.error}'));
+        }
+        final data = snapshot.data!;
+
+        return RefreshIndicator(
+          onRefresh: () async => _load(),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            children: [
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _SegmentButton(
+                        label: 'Jadwal Aktif',
+                        selected: _segment == 0,
+                        onTap: () => setState(() => _segment = 0),
+                      ),
+                      _SegmentButton(
+                        label: 'Buat Jadwal',
+                        selected: _segment == 1,
+                        onTap: () => setState(() => _segment = 1),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              if (_segment == 0)
+                ..._buildAktif(data)
+              else
+                ..._buildBuatJadwal(data.cats),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildAktif(_ScheduleData data) {
+    if (data.reminders.isEmpty) {
+      return [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              children: [
+                const Icon(Icons.event_busy,
+                    size: 48, color: AppColors.dotInactive),
+                const SizedBox(height: 14),
+                Text('Belum ada jadwal aktif',
+                    style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 6),
+                Text(
+                  'Buat jadwal makan, mandi, atau timbang\nlewat tab "Buat Jadwal"',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+
+    return data.reminders.map((row) {
+      final r = Reminder.fromJson(row);
+      final catData = row['cats'] as Map<String, dynamic>?;
+      final catName = catData?['name'] as String? ?? 'Kucing';
+      final catPhoto = catData?['photo_url'] as String?;
+      final typeColor = _colorFor(r.reminderType);
+
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: catPhoto != null
+                    ? AppColors.primarySoft
+                    : typeColor.withValues(alpha: 0.15),
+                backgroundImage:
+                    catPhoto != null ? NetworkImage(catPhoto) : null,
+                child: catPhoto == null
+                    ? Icon(_iconFor(r.reminderType), color: typeColor)
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.timeLabel,
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold)),
+                    Text(_labelFor(r.reminderType),
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text(catName,
+                        style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+              Icon(_iconFor(r.reminderType), color: typeColor, size: 22),
+            ],
+          ),
+        ),
+      );
+    }).toList();
+  }
+
+  List<Widget> _buildBuatJadwal(List<Cat> cats) {
+    return [
+      Text('Pilih jenis jadwal',
+          style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 12),
+      _ScheduleTypeTile(
+        icon: Icons.restaurant_outlined,
+        color: AppColors.feeding,
+        title: 'Jadwal Makan & Mandi',
+        subtitle: 'Atur pengingat harian',
+        onTap: () => _goWithCatPicker(cats, (c) => ReminderScreen(cat: c)),
+      ),
+      _ScheduleTypeTile(
+        icon: Icons.vaccines_outlined,
+        color: AppColors.vaccine,
+        title: 'Jadwal Vaksin',
+        subtitle: 'Catat & ingatkan vaksin berikutnya',
+        onTap: () => _goWithCatPicker(cats, (c) => VaccineScreen(cat: c)),
+      ),
+      _ScheduleTypeTile(
+        icon: Icons.monitor_weight_outlined,
+        color: AppColors.weightAccent,
+        title: 'Catat Berat Badan',
+        subtitle: 'Timbang berkala & lihat tren',
+        onTap: () => _goWithCatPicker(cats, (c) => WeightScreen(cat: c)),
+      ),
+      _ScheduleTypeTile(
+        icon: Icons.child_care_outlined,
+        color: AppColors.pregnancy,
+        title: 'Kalkulator Kehamilan',
+        subtitle: 'Hitung perkiraan tanggal lahir',
+        onTap: () => _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
+      ),
+    ];
+  }
+}
+
+class _ScheduleData {
+  final List<Map<String, dynamic>> reminders;
+  final List<Cat> cats;
+  _ScheduleData({required this.reminders, required this.cats});
+}
+
+class _SegmentButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _SegmentButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : AppColors.textSecondary,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleTypeTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ScheduleTypeTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(12),
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.15),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        title:
+            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(subtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}

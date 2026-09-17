@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/features/booking/services/booking_service.dart';
+import 'package:pawku/features/booking/petshop_detail_screen.dart';
+
+/// FR-16: cari petshop
+class PetshopListScreen extends StatefulWidget {
+  const PetshopListScreen({super.key});
+
+  @override
+  State<PetshopListScreen> createState() => _PetshopListScreenState();
+}
+
+class _PetshopListScreenState extends State<PetshopListScreen> {
+  final _service = BookingService();
+  final _searchController = TextEditingController();
+  late Future<List<Petshop>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    setState(() {
+      _future = _service.searchPetshops(keyword: _searchController.text);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Cari Petshop')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            child: TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _load(),
+              decoration: InputDecoration(
+                hintText: 'Cari nama atau alamat petshop',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          _load();
+                        },
+                      ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Petshop>>(
+              future: _future,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                      child: Text('Gagal memuat: ${snapshot.error}'));
+                }
+                final shops = snapshot.data ?? [];
+                if (shops.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.storefront_outlined,
+                              size: 56, color: AppColors.dotInactive),
+                          const SizedBox(height: 16),
+                          Text(
+                            _searchController.text.isEmpty
+                                ? 'Belum ada petshop terdaftar'
+                                : 'Petshop tidak ditemukan',
+                            style:
+                                Theme.of(context).textTheme.headlineSmall,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _searchController.text.isEmpty
+                                ? 'Petshop baru perlu disetujui admin dulu\nsebelum muncul di sini'
+                                : 'Coba kata kunci lain',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return RefreshIndicator(
+                  onRefresh: () async => _load(),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    itemCount: shops.length,
+                    itemBuilder: (context, i) =>
+                        _PetshopCard(petshop: shops[i]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PetshopCard extends StatelessWidget {
+  final Petshop petshop;
+  const _PetshopCard({required this.petshop});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => PetshopDetailScreen(petshop: petshop),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                  image: petshop.photoUrl != null
+                      ? DecorationImage(
+                          image: NetworkImage(petshop.photoUrl!),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                ),
+                child: petshop.photoUrl == null
+                    ? const Icon(Icons.storefront_outlined,
+                        color: AppColors.primary)
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(petshop.name,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 15)),
+                    const SizedBox(height: 3),
+                    if (petshop.address != null)
+                      Text(
+                        petshop.address!,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -7,17 +7,49 @@ class AppColors {
   AppColors._();
 
   static const Color primary = Color(0xFF604E99);
-  static const Color background = Colors.white;
+  static const Color primaryDark = Color(0xFF4A3C7A);
+  static const Color primarySoft = Color(0xFFEFEBF7); // background ikon/chip
+  static const Color background = Color(0xFFF7F7FA); // abu sangat muda
+  static const Color surface = Colors.white; // kartu selalu putih bersih
   static const Color textPrimary = Color(0xFF1A1A1A);
   static const Color textSecondary = Color(0xFF6B6B6B);
   static const Color dotInactive = Color(0xFFE0E0E0);
+  static const Color divider = Color(0xFFEEEEEE);
+
+  // Warna status kesehatan
+  static const Color success = Color(0xFF2E9E6B);
+  static const Color warning = Color(0xFFE8A33D);
+  static const Color danger = Color(0xFFD9534F);
+
+  // Palet warna "fun" per kategori — dipakai di Home, Profile, & Jadwal
+  // supaya tiap fitur punya identitas warna sendiri (bukan monoton ungu).
+  static const Color feeding = Color(0xFFFF9F45); // oranye — makan
+  static const Color feedingSoft = Color(0xFFFFEBDA);
+
+  static const Color bathing = Color(0xFF4EC5F1); // biru langit — mandi
+  static const Color bathingSoft = Color(0xFFDCF3FC);
+
+  static const Color vaccine = Color(0xFFFF6B8B); // merah muda — vaksin
+  static const Color vaccineSoft = Color(0xFFFFE1E7);
+
+  static const Color weightAccent = Color(0xFF57C785); // hijau — berat badan
+  static const Color weightAccentSoft = Color(0xFFDFF6E7);
+
+  static const Color booking = Color(0xFFB185DB); // ungu muda — booking
+  static const Color bookingSoft = Color(0xFFF0E4FA);
+
+  static const Color petshop = Color(0xFFFFB100); // kuning — petshop
+  static const Color petshopSoft = Color(0xFFFFF3D6);
+
+  static const Color pregnancy = Color(0xFFE06BC0); // magenta — kehamilan
+  static const Color pregnancySoft = Color(0xFFFBE1F5);
 }
 
 class AppTheme {
   AppTheme._();
 
   static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.poppinsTextTheme();
+    final baseTextTheme = GoogleFonts.montserratTextTheme();
 
     return ThemeData(
       useMaterial3: true,
@@ -25,32 +57,98 @@ class AppTheme {
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primary,
+        surface: AppColors.surface,
+        // Matikan tint otomatis M3 yang bikin semua permukaan keunguan
+        surfaceTint: Colors.transparent,
       ),
-      textTheme: baseTextTheme.copyWith(
-        // Judul besar (mis. "Lebih Dekat dengan Paw-mu!")
-        headlineSmall: baseTextTheme.headlineSmall?.copyWith(
-          fontSize: 22,
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColors.surface,
+        foregroundColor: AppColors.textPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0.5,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.montserrat(
+          fontSize: 18,
           fontWeight: FontWeight.bold,
           color: AppColors.textPrimary,
         ),
-        // Body/subtitle (mis. deskripsi di bawah judul)
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.divider),
+        ),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.divider,
+        thickness: 1,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: AppColors.primary,
+        elevation: 0,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => GoogleFonts.montserrat(
+            fontSize: 12,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? AppColors.primary
+                : AppColors.textSecondary,
+          ),
+        ),
+      ),
+      textTheme: baseTextTheme.copyWith(
+        headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: AppColors.textPrimary,
+        ),
+        titleMedium: baseTextTheme.titleMedium?.copyWith(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
         bodyMedium: baseTextTheme.bodyMedium?.copyWith(
-          fontSize: 14,
+          fontSize: 13,
           color: AppColors.textSecondary,
           height: 1.4,
         ),
-        // Teks tombol
         labelLarge: baseTextTheme.labelLarge?.copyWith(
           fontSize: 15,
           fontWeight: FontWeight.w600,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.dotInactive),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.dotInactive),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.6),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
+          elevation: 0,
           padding: const EdgeInsets.symmetric(vertical: 14),
-          textStyle: GoogleFonts.poppins(
+          textStyle: GoogleFonts.montserrat(
             fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
@@ -58,6 +156,24 @@ class AppTheme {
             borderRadius: BorderRadius.circular(30),
           ),
         ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: AppColors.primary),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          textStyle: GoogleFonts.montserrat(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
       ),
     );
   }
