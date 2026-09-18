@@ -1,0 +1,139 @@
+import 'package:pawku/core/supabase_client.dart';
+import 'package:pawku/features/booking/models/booking_models.dart';
+
+class AdminStats {
+  final int totalUsers;
+  final int totalOwners;
+  final int totalMitra;
+  final int totalAdmins;
+  final int petshopApproved;
+  final int petshopPending;
+  final int petshopRejected;
+  final int totalBookings;
+  final int totalCats;
+
+  AdminStats({
+    required this.totalUsers,
+    required this.totalOwners,
+    required this.totalMitra,
+    required this.totalAdmins,
+    required this.petshopApproved,
+    required this.petshopPending,
+    required this.petshopRejected,
+    required this.totalBookings,
+    required this.totalCats,
+  });
+}
+
+class AdminService {
+  Future<String?> get _uid async => supabase.auth.currentUser?.id;
+
+  // ---------- FR-28: monitoring ----------
+  Future<AdminStats> getStats() async {
+    final profiles = await supabase.from('profiles').select('role');
+    final petshops = await supabase.from('petshops').select('status');
+    final bookingsCount = await supabase.from('bookings').select('id').count();
+    final catsCount = await supabase.from('cats').select('id').count();
+
+    final profileList = (profiles as List).cast<Map<String, dynamic>>();
+    final petshopList = (petshops as List).cast<Map<String, dynamic>>();
+
+    return AdminStats(
+      totalUsers: profileList.length,
+      totalOwners:
+          profileList.where((p) => p['role'] == 'pemilik_kucing').length,
+      totalMitra: profileList.where((p) => p['role'] == 'petshop').length,
+      totalAdmins: profileList
+          .where((p) => p['role'] == 'admin' || p['role'] == 'super_admin')
+          .length,
+      petshopApproved:
+          petshopList.where((p) => p['status'] == 'approved').length,
+      petshopPending:
+          petshopList.where((p) => p['status'] == 'pending').length,
+      petshopRejected:
+          petshopList.where((p) => p['status'] == 'rejected').length,
+      totalBookings: bookingsCount.count,
+      totalCats: catsCount.count,
+    );
+  }
+
+  // ---------- FR-27: approve/reject petshop ----------
+  Future<List<Petshop>> getPetshopsByStatus(String status) async {
+    final res = await supabase
+        .from('petshops')
+        .select()
+        .eq('status', status)
+        .order('created_at', ascending: false);
+    return (res as List)
+        .map((e) => Petshop.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> approvePetshop(String petshopId) async {
+    final uid = await _uid;
+    await supabase.from('petshops').update({
+      'status': 'approved',
+      'approved_by': uid,
+      'approved_at': DateTime.now().toIso8601String(),
+    }).eq('id', petshopId);
+  }
+
+  Future<void> rejectPetshop(String petshopId) async {
+    final uid = await _uid;
+    await supabase.from('petshops').update({
+      'status': 'rejected',
+      'approved_by': uid,
+      'approved_at': DateTime.now().toIso8601String(),
+    }).eq('id', petshopId);
+  }
+
+  /// FR-31: hanya boleh dipanggil dari UI Super Admin.
+  /// RLS di database juga menolak kalau yang manggil bukan super_admin,
+  /// jadi ini aman walau tombolnya somehow ke-trigger dari role lain.
+  Future<void> deletePetshopPermanently(String petshopId) async {
+    await supabase.from('petshops').delete().eq('id', petshopId);
+  }
+
+  // ---------- FR-29: kelola akun Admin (Super Admin saja) ----------
+  Future<List<Map<String, dynamic>>> getAdmins() async {
+    final res = await supabase
+        .from('profiles')
+        .select()
+        .inFilter('role', ['admin', 'super_admin'])
+        .order('created_at');
+    return (res as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Cari akun yang BUKAN admin, buat dipromosikan.
+  Future<List<Map<String, dynamic>>> searchPromotableUsers(
+      String keyword) async {
+    if (keyword.trim().isEmpty) return [];
+    final res = await supabase
+        .from('profiles')
+        .select()
+        .ilike('username', '%${keyword.trim()}%')
+        .inFilter('role', ['pemilik_kucing', 'petshop']).limit(10);
+    return (res as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> promoteToAdmin(String userId) async {
+    final uid = await _uid;
+    await supabase.from('profiles').update({
+      'role': 'admin',
+      'created_by': uid,
+    }).eq('id', userId);
+  }
+
+  Future<void> toggleAdminActive(String userId, bool isActive) async {
+    await supabase
+        .from('profiles')
+        .update({'is_active': isActive}).eq('id', userId);
+  }
+
+  /// Turunkan kembali jadi Pemilik Kucing biasa (bukan hapus akun).
+  Future<void> demoteAdmin(String userId) async {
+    await supabase
+        .from('profiles')
+        .update({'role': 'pemilik_kucing'}).eq('id', userId);
+  }
+}

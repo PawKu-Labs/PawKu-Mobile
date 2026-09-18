@@ -124,7 +124,7 @@ class _HomeTabState extends State<HomeTab> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             children: [
-              Text('Hai, ${data.username}!',
+              Text('Hai, ${data.username} 👋',
                   style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 4),
               Text('Yuk rawat paw-mu hari ini',
@@ -139,6 +139,8 @@ class _HomeTabState extends State<HomeTab> {
                 _CatCarousel(
                   cats: data.cats,
                   activeIndex: _activeCatIndex,
+                  obesity: data.obesity,
+                  statusColor: _statusColor,
                   onPageChanged: (i) {
                     setState(() => _activeCatIndex = i);
                     _loadData();
@@ -428,15 +430,23 @@ class _PetshopMiniCard extends StatelessWidget {
   }
 }
 
+// Kartu identitas kucing di Home — sebelumnya cuma Card polos
+// (foto kecil + nama + breed), sekarang: ring warna, simbol
+// jantan/betina di sebelah nama, pill breed+umur, dan (khusus
+// kucing yang lagi aktif dilihat) pill status kesehatan.
 class _CatCarousel extends StatefulWidget {
   final List<Cat> cats;
   final int activeIndex;
+  final ObesityResult? obesity;
+  final Color Function(ObesityStatus) statusColor;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<Cat> onTapCat;
 
   const _CatCarousel({
     required this.cats,
     required this.activeIndex,
+    required this.obesity,
+    required this.statusColor,
     required this.onPageChanged,
     required this.onTapCat,
   });
@@ -449,6 +459,15 @@ class _CatCarouselState extends State<_CatCarousel> {
   late final PageController _controller =
       PageController(initialPage: widget.activeIndex);
 
+  static const _accentColors = [
+    AppColors.weightAccent,
+    AppColors.vaccine,
+    AppColors.bathing,
+    AppColors.petshop,
+    AppColors.pregnancy,
+    AppColors.booking,
+  ];
+
   @override
   void dispose() {
     _controller.dispose();
@@ -460,57 +479,128 @@ class _CatCarouselState extends State<_CatCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 112,
+          height: 150,
           child: PageView.builder(
             controller: _controller,
             itemCount: widget.cats.length,
             onPageChanged: widget.onPageChanged,
             itemBuilder: (context, i) {
               final cat = widget.cats[i];
-              return GestureDetector(
-                onTap: () => widget.onTapCat(cat),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
+              final accent = _accentColors[i % _accentColors.length];
+              final isFemale = cat.gender == 'betina';
+              final showStatus =
+                  i == widget.activeIndex && widget.obesity != null;
+
+              return Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                child: GestureDetector(
+                  onTap: () => widget.onTapCat(cat),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      border:
+                          Border.all(color: accent.withValues(alpha: 0.25)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: accent.withValues(alpha: 0.10),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    padding: const EdgeInsets.all(16),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 34,
-                          backgroundColor: AppColors.primarySoft,
-                          backgroundImage: cat.photoUrl != null
-                              ? NetworkImage(cat.photoUrl!)
-                              : null,
-                          child: cat.photoUrl == null
-                              ? const Icon(Icons.pets,
-                                  color: AppColors.primary)
-                              : null,
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: accent, width: 2.6),
+                          ),
+                          child: CircleAvatar(
+                            radius: 32,
+                            backgroundColor: accent.withValues(alpha: 0.15),
+                            backgroundImage: cat.photoUrl != null
+                                ? NetworkImage(cat.photoUrl!)
+                                : null,
+                            child: cat.photoUrl == null
+                                ? Icon(Icons.pets_rounded, color: accent)
+                                : null,
+                          ),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                cat.name,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16),
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      cat.name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    isFemale ? Icons.female : Icons.male,
+                                    size: 16,
+                                    color: isFemale
+                                        ? const Color(0xFFE64980)
+                                        : const Color(0xFF4C6EF5),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 2),
-                              Text(cat.breed ?? 'Ras tidak diketahui',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium),
-                              Text(cat.ageLabel,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium),
+                              const SizedBox(height: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  '${cat.breed ?? 'Ras tidak diketahui'} • ${cat.ageLabel}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                              if (showStatus) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Icon(Icons.favorite,
+                                        size: 14,
+                                        color: widget.statusColor(
+                                            widget.obesity!.status)),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        widget.obesity!.label,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: widget.statusColor(
+                                              widget.obesity!.status),
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right,
-                            color: AppColors.textSecondary),
+                        Icon(Icons.chevron_right_rounded, color: accent),
                       ],
                     ),
                   ),
@@ -551,26 +641,44 @@ class _EmptyCatsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            const Icon(Icons.pets, size: 40, color: AppColors.primary),
-            const SizedBox(height: 12),
-            Text('Belum ada kucing terdaftar',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              'Tambahkan profil kucing dulu buat mulai\nmemantau kesehatannya',
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: const BoxDecoration(
+              color: AppColors.primarySoft,
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-                onPressed: onAddCat, child: const Text('Tambah Kucing')),
-          ],
-        ),
+            child: const Icon(Icons.pets_rounded,
+                size: 32, color: AppColors.primary),
+          ),
+          const SizedBox(height: 14),
+          Text('Belum ada kucing terdaftar',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            'Tambahkan profil kucing dulu buat mulai\nmemantau kesehatannya',
+            style: Theme.of(context).textTheme.bodyMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+              onPressed: onAddCat, child: const Text('Tambah Kucing')),
+        ],
       ),
     );
   }
@@ -605,12 +713,12 @@ class _QuickActionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
                   color: colorSoft,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Icon(icon, color: color, size: 21),
               ),
               const SizedBox(height: 10),
               Text(title,

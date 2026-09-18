@@ -43,7 +43,24 @@ class _WeightScreenState extends State<WeightScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Catat Berat Badan'),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: const BoxDecoration(
+                  color: AppColors.weightAccentSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.monitor_weight_rounded,
+                    color: AppColors.weightAccent, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Text('Catat Berat Badan'),
+            ],
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -59,6 +76,7 @@ class _WeightScreenState extends State<WeightScreen> {
               ),
               const SizedBox(height: 12),
               InkWell(
+                borderRadius: BorderRadius.circular(14),
                 onTap: () async {
                   final picked = await showDatePicker(
                     context: ctx,
@@ -85,6 +103,8 @@ class _WeightScreenState extends State<WeightScreen> {
               child: const Text('Batal'),
             ),
             TextButton(
+              style: TextButton.styleFrom(
+                  foregroundColor: AppColors.weightAccent),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Simpan'),
             ),
@@ -159,8 +179,9 @@ class _WeightScreenState extends State<WeightScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Berat ${widget.cat.name}')),
       floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: AppColors.weightAccent,
         onPressed: _openAddDialog,
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('Catat Berat'),
       ),
       body: FutureBuilder<_WeightData>(
@@ -212,6 +233,7 @@ class _WeightScreenState extends State<WeightScreen> {
                               style: const TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
+                                color: AppColors.weightAccent,
                               ),
                             ),
                         ],
@@ -286,10 +308,15 @@ class _WeightScreenState extends State<WeightScreen> {
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
-                      leading: const CircleAvatar(
-                        backgroundColor: AppColors.primarySoft,
-                        child: Icon(Icons.monitor_weight_outlined,
-                            color: AppColors.primary, size: 20),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: const BoxDecoration(
+                          color: AppColors.weightAccentSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.monitor_weight_rounded,
+                            color: AppColors.weightAccent, size: 20),
                       ),
                       title: Text('${log.weightKg} kg',
                           style:
@@ -353,7 +380,7 @@ class _WeightChartPainter extends CustomPainter {
     // Area rentang ideal
     if (minIdeal != null && maxIdeal != null) {
       final bandPaint = Paint()
-        ..color = AppColors.success.withValues(alpha: 0.10);
+        ..color = AppColors.weightAccent.withValues(alpha: 0.10);
       canvas.drawRect(
         Rect.fromLTRB(leftPad, yPos(maxIdeal!), size.width, yPos(minIdeal!)),
         bandPaint,
@@ -392,7 +419,7 @@ class _WeightChartPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = AppColors.primary
+        ..color = AppColors.weightAccent
         ..strokeWidth = 2.5
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
@@ -406,7 +433,7 @@ class _WeightChartPainter extends CustomPainter {
         p,
         4,
         Paint()
-          ..color = AppColors.primary
+          ..color = AppColors.weightAccent
           ..strokeWidth = 2
           ..style = PaintingStyle.stroke,
       );

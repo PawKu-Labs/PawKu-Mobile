@@ -3,11 +3,14 @@
 class Petshop {
   final String id;
   final String name;
+  final String? phoneNumber;
   final String? address;
   final double? latitude;
   final double? longitude;
   final String? description;
   final String? photoUrl;
+  final String? logoUrl;
+  final List<String> galleryPhotoUrls;
   final String status;
   final double? avgRating;
   final int reviewCount;
@@ -15,11 +18,14 @@ class Petshop {
   Petshop({
     required this.id,
     required this.name,
+    this.phoneNumber,
     this.address,
     this.latitude,
     this.longitude,
     this.description,
     this.photoUrl,
+    this.logoUrl,
+    this.galleryPhotoUrls = const [],
     this.status = 'approved',
     this.avgRating,
     this.reviewCount = 0,
@@ -28,13 +34,69 @@ class Petshop {
   factory Petshop.fromJson(Map<String, dynamic> json) => Petshop(
         id: json['id'] as String,
         name: json['name'] as String,
+        phoneNumber: json['phone_number'] as String?,
         address: json['address'] as String?,
         latitude: (json['latitude'] as num?)?.toDouble(),
         longitude: (json['longitude'] as num?)?.toDouble(),
         description: json['description'] as String?,
         photoUrl: json['photo_url'] as String?,
+        logoUrl: json['logo_url'] as String?,
+        galleryPhotoUrls: json['gallery_photo_urls'] != null
+            ? List<String>.from(json['gallery_photo_urls'] as List)
+            : const [],
         status: json['status'] as String? ?? 'approved',
       );
+
+  /// Foto utama buat ditampilkan di kartu/list -- prioritaskan logo,
+  /// baru foto galeri pertama, baru photo_url lama (backward-compat).
+  String? get displayImageUrl =>
+      logoUrl ?? (galleryPhotoUrls.isNotEmpty ? galleryPhotoUrls.first : photoUrl);
+}
+
+class OperatingHour {
+  final int dayOfWeek; // 0=Senin .. 6=Minggu
+  final bool isClosed;
+  final bool is24h;
+  final String? openTime; // "HH:mm:ss"
+  final String? closeTime;
+
+  OperatingHour({
+    required this.dayOfWeek,
+    this.isClosed = false,
+    this.is24h = false,
+    this.openTime,
+    this.closeTime,
+  });
+
+  static const dayNames = [
+    'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
+  ];
+
+  String get dayName => dayNames[dayOfWeek];
+
+  String get label {
+    if (isClosed) return 'Libur';
+    if (is24h) return 'Buka 24 Jam';
+    if (openTime == null || closeTime == null) return 'Belum diatur';
+    return '${openTime!.substring(0, 5)} - ${closeTime!.substring(0, 5)}';
+  }
+
+  factory OperatingHour.fromJson(Map<String, dynamic> json) => OperatingHour(
+        dayOfWeek: json['day_of_week'] as int,
+        isClosed: json['is_closed'] as bool? ?? false,
+        is24h: json['is_24h'] as bool? ?? false,
+        openTime: json['open_time'] as String?,
+        closeTime: json['close_time'] as String?,
+      );
+
+  Map<String, dynamic> toJson(String petshopId) => {
+        'petshop_id': petshopId,
+        'day_of_week': dayOfWeek,
+        'is_closed': isClosed,
+        'is_24h': is24h,
+        'open_time': isClosed || is24h ? null : openTime,
+        'close_time': isClosed || is24h ? null : closeTime,
+      };
 }
 
 class PetshopService {

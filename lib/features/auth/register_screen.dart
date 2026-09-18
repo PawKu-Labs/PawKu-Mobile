@@ -4,14 +4,6 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/auth/widgets/auth_header.dart';
 
-enum UserRole { pemilikKucing, petshop }
-
-extension UserRoleValue on UserRole {
-  /// Harus cocok sama check constraint kolom role di tabel profiles
-  String get value =>
-      this == UserRole.pemilikKucing ? 'pemilik_kucing' : 'petshop';
-}
-
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -26,7 +18,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  UserRole _selectedRole = UserRole.pemilikKucing;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
@@ -57,7 +48,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
         password: _passwordController.text,
         data: {
           'username': _usernameController.text.trim(),
-          'role': _selectedRole.value,
+          // Gak perlu kirim 'role' -- server (trigger handle_new_user)
+          // selalu set pemilik_kucing buat semua pendaftaran publik.
+          // Status mitra didapat belakangan lewat "Buka Toko" di Profil.
         },
       );
       if (mounted) {
@@ -191,42 +184,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   }
                   return null;
                 },
-              ),
-              const SizedBox(height: 16),
-              Text('Daftar sebagai', style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Text('Pemilik Kucing'),
-                      selected: _selectedRole == UserRole.pemilikKucing,
-                      onSelected: (_) =>
-                          setState(() => _selectedRole = UserRole.pemilikKucing),
-                      selectedColor: AppColors.primary,
-                      labelStyle: TextStyle(
-                        color: _selectedRole == UserRole.pemilikKucing
-                            ? Colors.white
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: const Text('Petshop'),
-                      selected: _selectedRole == UserRole.petshop,
-                      onSelected: (_) =>
-                          setState(() => _selectedRole = UserRole.petshop),
-                      selectedColor: AppColors.primary,
-                      labelStyle: TextStyle(
-                        color: _selectedRole == UserRole.petshop
-                            ? Colors.white
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(height: 24),
               ElevatedButton(

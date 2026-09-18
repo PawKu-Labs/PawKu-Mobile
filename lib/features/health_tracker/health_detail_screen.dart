@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
+import 'package:pawku/features/cat_profile/cat_form_screen.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
 import 'package:pawku/features/health_tracker/services/health_service.dart';
 import 'package:pawku/features/health_tracker/weight_screen.dart';
@@ -51,6 +52,15 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
     _load(); // refresh ringkasan setelah balik
   }
 
+  Future<void> _openEdit() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CatFormScreen(existingCat: widget.cat),
+      ),
+    );
+    _load();
+  }
+
   Color _statusColor(ObesityStatus s) {
     switch (s) {
       case ObesityStatus.normal:
@@ -64,115 +74,151 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
     }
   }
 
+  String _genderLabel(String? g) {
+    if (g == 'jantan') return 'Jantan';
+    if (g == 'betina') return 'Betina';
+    return '-';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isFemale = widget.cat.gender == 'betina';
+
     return Scaffold(
-      appBar: AppBar(title: Text('Kesehatan ${widget.cat.name}')),
+      backgroundColor: AppColors.background,
       body: FutureBuilder<_Summary>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('Gagal memuat: ${snapshot.error}'));
-          }
-          final s = snapshot.data!;
+          final loading = snapshot.connectionState == ConnectionState.waiting;
+          final s = snapshot.data;
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.zero,
             children: [
-              // Header kucing
-              Card(
+              _HeroHeader(
+                cat: widget.cat,
+                statusLabel: s?.obesity.label,
+                statusColor:
+                    s != null ? _statusColor(s.obesity.status) : null,
+                onBack: () => Navigator.of(context).pop(),
+                onEdit: _openEdit,
+              ),
+              Transform.translate(
+                offset: const Offset(0, -26),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: AppColors.primarySoft,
-                        backgroundImage: widget.cat.photoUrl != null
-                            ? NetworkImage(widget.cat.photoUrl!)
-                            : null,
-                        child: widget.cat.photoUrl == null
-                            ? const Icon(Icons.pets,
-                                color: AppColors.primary)
-                            : null,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.cat.name,
-                                style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold)),
-                            Text(
-                              '${widget.cat.breed ?? 'Ras tidak diketahui'} • ${widget.cat.ageLabel}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: _statusColor(s.obesity.status)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          s.obesity.label,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: _statusColor(s.obesity.status),
-                          ),
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _StatGrid(
+                    breed: widget.cat.breed ?? 'Tidak diketahui',
+                    gender: _genderLabel(widget.cat.gender),
+                    isFemale: isFemale,
+                    age: widget.cat.ageLabel,
+                    weight: s?.obesity.currentWeight != null
+                        ? '${s!.obesity.currentWeight} kg'
+                        : '-',
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-
-              Text('Pantau Kesehatan',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-
-              _MenuCard(
-                icon: Icons.monitor_weight_outlined,
-                title: 'Berat Badan & Obesitas',
-                subtitle: s.obesity.currentWeight != null
-                    ? 'Terakhir ${s.obesity.currentWeight} kg • ${s.obesity.label}'
-                    : 'Belum ada catatan berat',
-                onTap: () => _go(WeightScreen(cat: widget.cat)),
-              ),
-              _MenuCard(
-                icon: Icons.vaccines_outlined,
-                title: 'Riwayat Vaksin',
-                subtitle: s.upcomingVaccine != null
-                    ? 'Berikutnya: ${s.upcomingVaccine!.vaccineName}'
-                    : 'Belum ada jadwal vaksin',
-                onTap: () => _go(VaccineScreen(cat: widget.cat)),
-              ),
-              _MenuCard(
-                icon: Icons.alarm_outlined,
-                title: 'Pengingat Harian',
-                subtitle: s.activeReminders > 0
-                    ? '${s.activeReminders} pengingat aktif'
-                    : 'Belum ada pengingat',
-                onTap: () => _go(ReminderScreen(cat: widget.cat)),
-              ),
-              if (widget.cat.gender == 'betina')
-                _MenuCard(
-                  icon: Icons.child_care_outlined,
-                  title: 'Kalkulator Kehamilan',
-                  subtitle: 'Hitung perkiraan tanggal lahir',
-                  onTap: () => _go(PregnancyScreen(cat: widget.cat)),
+              if (loading)
+                const Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (snapshot.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Center(child: Text('Gagal memuat: ${snapshot.error}')),
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                  child: Text('Pantau Kesehatan',
+                      style: Theme.of(context).textTheme.headlineSmall),
                 ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 14,
+                    children: [
+                      _ShortcutCard(
+                        icon: Icons.monitor_weight_rounded,
+                        label: 'Timbang',
+                        color: AppColors.weightAccent,
+                        colorSoft: AppColors.weightAccentSoft,
+                        onTap: () => _go(WeightScreen(cat: widget.cat)),
+                      ),
+                      _ShortcutCard(
+                        icon: Icons.vaccines_rounded,
+                        label: 'Vaksin',
+                        color: AppColors.vaccine,
+                        colorSoft: AppColors.vaccineSoft,
+                        onTap: () => _go(VaccineScreen(cat: widget.cat)),
+                      ),
+                      _ShortcutCard(
+                        icon: Icons.alarm_rounded,
+                        label: 'Pengingat',
+                        color: AppColors.feeding,
+                        colorSoft: AppColors.feedingSoft,
+                        badge: s != null && s.activeReminders > 0
+                            ? '${s.activeReminders}'
+                            : null,
+                        onTap: () => _go(ReminderScreen(cat: widget.cat)),
+                      ),
+                      if (isFemale)
+                        _ShortcutCard(
+                          icon: Icons.child_care_rounded,
+                          label: 'Kehamilan',
+                          color: AppColors.pregnancy,
+                          colorSoft: AppColors.pregnancySoft,
+                          onTap: () => _go(PregnancyScreen(cat: widget.cat)),
+                        ),
+                    ],
+                  ),
+                ),
+                if (s?.upcomingVaccine != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.vaccineSoft,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.event_available_rounded,
+                                color: AppColors.vaccine, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Vaksin berikutnya',
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium),
+                                Text(
+                                  s!.upcomingVaccine!.vaccineName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 20),
             ],
           );
         },
@@ -192,34 +238,386 @@ class _Summary {
   });
 }
 
-class _MenuCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+/// Banner warna dengan avatar besar di tengah, plus tombol back & edit
+/// yang melayang — gaya "hero header" ala Anabulku.
+class _HeroHeader extends StatelessWidget {
+  final Cat cat;
+  final String? statusLabel;
+  final Color? statusColor;
+  final VoidCallback onBack;
+  final VoidCallback onEdit;
 
-  const _MenuCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
+  const _HeroHeader({
+    required this.cat,
+    required this.statusLabel,
+    required this.statusColor,
+    required this.onBack,
+    required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(12),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primarySoft,
-          child: Icon(icon, color: AppColors.primary, size: 20),
+    final isFemale = cat.gender == 'betina';
+    final pillColor = statusColor ?? AppColors.textSecondary;
+
+    return Container(
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primarySoft, AppColors.primary.withValues(alpha: 0.28)],
         ),
-        title: Text(title,
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+      ),
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+        child: Stack(
+          children: [
+            // Blob dekoratif biar berasa "fun", bukan wajib fungsional
+            Positioned(
+              top: -30,
+              left: -20,
+              child: _Blob(size: 100, color: Colors.white.withValues(alpha: 0.35)),
+            ),
+            Positioned(
+              top: 40,
+              right: -30,
+              child: _Blob(size: 130, color: Colors.white.withValues(alpha: 0.25)),
+            ),
+            Positioned(
+              bottom: -20,
+              right: 40,
+              child: _Blob(
+                size: 60,
+                color: (isFemale ? const Color(0xFFE64980) : const Color(0xFF4C6EF5))
+                    .withValues(alpha: 0.18),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 44),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _RoundIconButton(icon: Icons.arrow_back_rounded, onTap: onBack),
+                      _RoundIconButton(icon: Icons.edit_rounded, onTap: onEdit),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: CircleAvatar(
+                      radius: 46,
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                      backgroundImage:
+                          cat.photoUrl != null ? NetworkImage(cat.photoUrl!) : null,
+                      child: cat.photoUrl == null
+                          ? const Icon(Icons.pets_rounded,
+                              size: 36, color: AppColors.primary)
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        cat.name,
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        isFemale ? Icons.female : Icons.male,
+                        size: 18,
+                        color: isFemale
+                            ? const Color(0xFFE64980)
+                            : const Color(0xFF4C6EF5),
+                      ),
+                    ],
+                  ),
+                  if (statusLabel != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: pillColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.favorite, size: 12, color: pillColor),
+                          const SizedBox(width: 5),
+                          Text(
+                            statusLabel!,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: pillColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Blob extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _Blob({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+class _RoundIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _RoundIconButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.9),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
         onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, size: 18, color: AppColors.textPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu putih 2x2 (Ras/Kelamin/Umur/Berat) yang "mengapung" di atas
+/// hero header — tiap stat sekarang punya ikon+warna sendiri biar
+/// nggak cuma teks polos.
+class _StatGrid extends StatelessWidget {
+  final String breed;
+  final String gender;
+  final bool isFemale;
+  final String age;
+  final String weight;
+
+  const _StatGrid({
+    required this.breed,
+    required this.gender,
+    required this.isFemale,
+    required this.age,
+    required this.weight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final genderColor =
+        isFemale ? const Color(0xFFE64980) : const Color(0xFF4C6EF5);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _StatItem(
+                  icon: Icons.pets_rounded,
+                  color: AppColors.petshop,
+                  label: 'Ras',
+                  value: breed,
+                ),
+              ),
+              Expanded(
+                child: _StatItem(
+                  icon: isFemale ? Icons.female : Icons.male,
+                  color: genderColor,
+                  label: 'Kelamin',
+                  value: gender,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: _StatItem(
+                  icon: Icons.cake_rounded,
+                  color: AppColors.pregnancy,
+                  label: 'Umur',
+                  value: age,
+                ),
+              ),
+              Expanded(
+                child: _StatItem(
+                  icon: Icons.monitor_weight_rounded,
+                  color: AppColors.weightAccent,
+                  label: 'Berat',
+                  value: weight,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+  const _StatItem({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 16, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(fontSize: 11.5)),
+              const SizedBox(height: 2),
+              Text(value,
+                  style:
+                      const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                  overflow: TextOverflow.ellipsis),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Kartu shortcut bulat warna-warni — pintu masuk ke tiap submodul
+/// kesehatan, gantinya list menu vertikal yang polos.
+class _ShortcutCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color colorSoft;
+  final String? badge;
+  final VoidCallback onTap;
+
+  const _ShortcutCard({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.colorSoft,
+    required this.onTap,
+    this.badge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 78,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(color: colorSoft, shape: BoxShape.circle),
+                  child: Icon(icon, color: color, size: 26),
+                ),
+                if (badge != null)
+                  Positioned(
+                    top: -2,
+                    right: -2,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: AppColors.danger,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints:
+                          const BoxConstraints(minWidth: 18, minHeight: 18),
+                      child: Text(
+                        badge!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }

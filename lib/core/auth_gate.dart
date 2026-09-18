@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/onboarding/onboarding_screen.dart';
 import 'package:pawku/features/home/home_screen.dart';
-import 'package:pawku/mitra/petshop_gate.dart';
+import 'package:pawku/admin/admin_dashboard_screen.dart';
 
 /// Gerbang masuk aplikasi. Tugasnya:
 /// 1. Cek apakah user udah punya sesi login aktif (Supabase nyimpen sesi
@@ -79,14 +79,15 @@ class _RoleRouterState extends State<_RoleRouter> {
     );
   }
 
+  // Mitra BUKAN lagi role terpisah -- semua akun non-admin masuk ke
+  // HomeScreen yang sama. Status "sudah mitra atau belum" dicek dari
+  // ada-tidaknya row petshops, ditangani di dalam ProfileTab.
   Widget _routeByRole(String? role) {
     switch (role) {
-      case 'petshop':
-        return const PetshopGate();
       case 'admin':
+        return const AdminDashboardScreen(role: 'admin');
       case 'super_admin':
-        // TODO: ganti ke AdminDashboardScreen kalau modul admin udah jadi
-        return const HomeScreen();
+        return const AdminDashboardScreen(role: 'super_admin');
       case 'pemilik_kucing':
       default:
         return const HomeScreen();

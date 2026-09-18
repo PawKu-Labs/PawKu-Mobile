@@ -96,34 +96,63 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(
-              radius: 30,
-              backgroundColor: AppColors.primarySoft,
-              child: Icon(Icons.check_circle,
-                  size: 34, color: AppColors.success),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.success,
+                    AppColors.success.withValues(alpha: 0.7),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.success.withValues(alpha: 0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.check_rounded,
+                  size: 40, color: Colors.white),
             ),
-            const SizedBox(height: 16),
-            Text('Booking Berhasil!',
+            const SizedBox(height: 18),
+            Text('Booking Berhasil! 🎉',
                 style: Theme.of(ctx).textTheme.headlineSmall),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (queueNumber != null) ...[
-              Text('Nomor antrian kamu',
-                  style: Theme.of(ctx).textTheme.bodyMedium),
-              const SizedBox(height: 4),
-              Text(
-                '#$queueNumber',
-                style: const TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 24, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  children: [
+                    Text('Nomor antrian kamu',
+                        style: Theme.of(ctx).textTheme.bodyMedium),
+                    Text(
+                      '#$queueNumber',
+                      style: const TextStyle(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(height: 12),
             ],
-            const SizedBox(height: 10),
             Text(
               '${widget.service.name} di ${widget.petshop.name}',
               style: Theme.of(ctx).textTheme.bodyMedium,
@@ -135,8 +164,13 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Oke'),
+              child: const Text('Asiap! 🐾'),
             ),
           ),
         ],
@@ -147,6 +181,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.surface,
       appBar: AppBar(title: const Text('Booking Layanan')),
       body: FutureBuilder<_FormData>(
         future: _future,
@@ -166,9 +201,17 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.pets,
-                        size: 56, color: AppColors.dotInactive),
-                    const SizedBox(height: 16),
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.pets,
+                          size: 40, color: AppColors.primary),
+                    ),
+                    const SizedBox(height: 20),
                     Text('Belum ada profil kucing',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 8),
@@ -191,90 +234,243 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
           }
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              28 + MediaQuery.of(context).padding.bottom,
+            ),
             children: [
-              Card(
-                color: AppColors.primarySoft,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.service.name,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 3),
-                      Text(widget.petshop.name,
-                          style: Theme.of(context).textTheme.bodyMedium),
-                      const SizedBox(height: 8),
-                      Text(
-                        widget.service.priceLabel,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+              // ---- Hero ringkasan layanan ----
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: LinearGradient(
+                    colors: [
+                      AppColors.primary,
+                      AppColors.primary.withValues(alpha: 0.78),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.28),
+                      blurRadius: 18,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      right: -18,
+                      top: -18,
+                      child: Container(
+                        width: 90,
+                        height: 90,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.10),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              Text('Pilih Kucing',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              ...data.cats.map(
-                (c) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: RadioListTile<String>(
-                    value: c.id!,
-                    groupValue: _selectedCat?.id,
-                    activeColor: AppColors.primary,
-                    onChanged: (_) => setState(() => _selectedCat = c),
-                    title: Text(c.name,
-                        style:
-                            const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(
-                        '${c.breed ?? 'Ras tidak diketahui'} • ${c.ageLabel}'),
-                    secondary: CircleAvatar(
-                      backgroundColor: AppColors.primarySoft,
-                      backgroundImage:
-                          c.photoUrl != null ? NetworkImage(c.photoUrl!) : null,
-                      child: c.photoUrl == null
-                          ? const Icon(Icons.pets,
-                              size: 18, color: AppColors.primary)
-                          : null,
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              Text('Pilih Slot Waktu',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              if (data.slots.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
+                    Positioned(
+                      right: 20,
+                      bottom: -26,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.event_busy,
-                            size: 40, color: AppColors.dotInactive),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Belum ada slot tersedia',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.content_cut,
+                                  color: Colors.white, size: 18),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                widget.service.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Petshop belum membuka jadwal untuk\nlayanan ini',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          textAlign: TextAlign.center,
+                          widget.petshop.name,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            widget.service.priceLabel,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ],
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              _SectionTitle(
+                  icon: Icons.pets_rounded, label: 'Pilih Kucing'),
+              const SizedBox(height: 10),
+              ...data.cats.map((c) {
+                final selected = _selectedCat?.id == c.id;
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedCat = c),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? AppColors.primarySoft
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.dotInactive,
+                        width: selected ? 2 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(selected ? 2 : 0),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: selected
+                                ? Border.all(
+                                    color: AppColors.primary, width: 2)
+                                : null,
+                          ),
+                          child: CircleAvatar(
+                            radius: 22,
+                            backgroundColor: AppColors.primarySoft,
+                            backgroundImage: c.photoUrl != null
+                                ? NetworkImage(c.photoUrl!)
+                                : null,
+                            child: c.photoUrl == null
+                                ? const Icon(Icons.pets,
+                                    size: 18, color: AppColors.primary)
+                                : null,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${c.breed ?? 'Ras tidak diketahui'} • ${c.ageLabel}',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            ],
+                          ),
+                        ),
+                        AnimatedScale(
+                          duration: const Duration(milliseconds: 180),
+                          scale: selected ? 1 : 0,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.check_rounded,
+                                size: 16, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: 18),
+
+              _SectionTitle(
+                  icon: Icons.event_available_rounded,
+                  label: 'Pilih Slot Waktu'),
+              const SizedBox(height: 10),
+              if (data.slots.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.dotInactive),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: AppColors.dotInactive.withValues(alpha: 0.3),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.event_busy,
+                            size: 30, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Belum ada slot tersedia',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Petshop belum membuka jadwal untuk\nlayanan ini',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
                 )
               else
@@ -285,10 +481,21 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8, top: 4),
-                        child: Text(
-                          '${first.day} ${_months[first.month - 1]} ${first.year}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 13),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '${first.day} ${_months[first.month - 1]} ${first.year}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
                       ),
                       Wrap(
@@ -300,22 +507,34 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                             onTap: slot.isFull
                                 ? null
                                 : () => setState(() => _selectedSlot = slot),
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 10),
                               decoration: BoxDecoration(
                                 color: slot.isFull
                                     ? AppColors.dotInactive
-                                        .withValues(alpha: 0.35)
+                                        .withValues(alpha: 0.3)
                                     : selected
                                         ? AppColors.primary
-                                        : AppColors.surface,
-                                borderRadius: BorderRadius.circular(10),
+                                        : AppColors.primarySoft,
+                                borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
                                   color: selected
                                       ? AppColors.primary
-                                      : AppColors.dotInactive,
+                                      : Colors.transparent,
+                                  width: 1.5,
                                 ),
+                                boxShadow: selected
+                                    ? [
+                                        BoxShadow(
+                                          color: AppColors.primary
+                                              .withValues(alpha: 0.3),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ]
+                                    : null,
                               ),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -323,7 +542,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                                   Text(
                                     slot.timeLabel,
                                     style: TextStyle(
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w700,
                                       fontSize: 13,
                                       color: slot.isFull
                                           ? AppColors.textSecondary
@@ -342,7 +561,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                                           ? AppColors.textSecondary
                                           : selected
                                               ? Colors.white70
-                                              : AppColors.textSecondary,
+                                              : AppColors.primary,
                                     ),
                                   ),
                                 ],
@@ -357,36 +576,73 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                 }),
               const SizedBox(height: 8),
 
-              Text('Catatan / Keluhan',
-                  style: Theme.of(context).textTheme.headlineSmall),
+              _SectionTitle(
+                  icon: Icons.edit_note_rounded, label: 'Catatan / Keluhan'),
               const SizedBox(height: 10),
-              TextField(
-                controller: _notesController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText:
-                      'Contoh: bulu gimbal di bagian punggung, agak galak kalau dipegang',
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.dotInactive),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: TextField(
+                  controller: _notesController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    hintText:
+                        'Contoh: bulu gimbal di bagian punggung, agak galak kalau dipegang',
+                  ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 26),
 
-              ElevatedButton(
-                onPressed:
-                    (_isSubmitting || data.slots.isEmpty) ? null : _submit,
-                child: _isSubmitting
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Text('Konfirmasi Booking'),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  onPressed: (_isSubmitting || data.slots.isEmpty)
+                      ? null
+                      : _submit,
+                  icon: _isSubmitting
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.check_circle_outline, size: 20),
+                  label: Text(
+                      _isSubmitting ? 'Memproses...' : 'Konfirmasi Booking'),
+                ),
               ),
               const SizedBox(height: 20),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _SectionTitle({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: AppColors.primary),
+        const SizedBox(width: 6),
+        Text(label, style: Theme.of(context).textTheme.headlineSmall),
+      ],
     );
   }
 }

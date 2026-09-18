@@ -45,7 +45,7 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) {
@@ -57,17 +57,44 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
             padding: EdgeInsets.only(
               left: 20,
               right: 20,
-              top: 20,
+              top: 22,
               bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Catat Kehamilan',
-                    style: Theme.of(ctx).textTheme.headlineSmall),
-                const SizedBox(height: 16),
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: const BoxDecoration(
+                        color: AppColors.pregnancySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.child_care_rounded,
+                          color: AppColors.pregnancy, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Catat Kehamilan',
+                        style: Theme.of(ctx).textTheme.headlineSmall),
+                  ],
+                ),
+                const SizedBox(height: 18),
                 InkWell(
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () async {
                     final p = await showDatePicker(
                       context: ctx,
@@ -86,10 +113,10 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                 ),
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
+                    color: AppColors.pregnancySoft,
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
                     children: [
@@ -99,9 +126,9 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                       Text(
                         _fmt(preview.estimatedDueDate),
                         style: const TextStyle(
-                          fontSize: 17,
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                          color: AppColors.pregnancy,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -113,7 +140,7 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 TextField(
                   controller: notesController,
                   maxLines: 2,
@@ -121,9 +148,14 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                       const InputDecoration(labelText: 'Catatan (opsional)'),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Simpan'),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.pregnancy),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Simpan'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
@@ -163,8 +195,9 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
       appBar: AppBar(title: Text('Kehamilan ${widget.cat.name}')),
       floatingActionButton: isFemale
           ? FloatingActionButton.extended(
+              backgroundColor: AppColors.pregnancy,
               onPressed: _openAddSheet,
-              icon: const Icon(Icons.add),
+              icon: const Icon(Icons.add_rounded),
               label: const Text('Catat'),
             )
           : null,
@@ -211,9 +244,17 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.child_care_outlined,
-                              size: 56, color: AppColors.dotInactive),
-                          const SizedBox(height: 16),
+                          Container(
+                            width: 96,
+                            height: 96,
+                            decoration: const BoxDecoration(
+                              color: AppColors.pregnancySoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.child_care_rounded,
+                                size: 44, color: AppColors.pregnancy),
+                          ),
+                          const SizedBox(height: 20),
                           Text('Belum ada catatan kehamilan',
                               style:
                                   Theme.of(context).textTheme.headlineSmall),
@@ -310,7 +351,7 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                                 style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                                  color: AppColors.pregnancy,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -323,7 +364,7 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                                     backgroundColor: AppColors.dotInactive,
                                     valueColor:
                                         const AlwaysStoppedAnimation<Color>(
-                                            AppColors.primary),
+                                            AppColors.pregnancy),
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -364,26 +405,27 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
                         ),
                       );
                     }),
-                    Card(
-                      color: AppColors.primarySoft,
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.info_outline,
-                                size: 18, color: AppColors.primary),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Perkiraan pakai rata-rata masa kehamilan kucing '
-                                '63 hari (normal 61-67 hari). Tetap konsultasi '
-                                'ke dokter hewan ya.',
-                                style:
-                                    Theme.of(context).textTheme.bodyMedium,
-                              ),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.pregnancySoft,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline,
+                              size: 18, color: AppColors.pregnancy),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Perkiraan pakai rata-rata masa kehamilan kucing '
+                              '63 hari (normal 61-67 hari). Tetap konsultasi '
+                              'ke dokter hewan ya.',
+                              style:
+                                  Theme.of(context).textTheme.bodyMedium,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 80),

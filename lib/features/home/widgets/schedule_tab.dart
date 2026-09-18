@@ -231,34 +231,45 @@ class _ScheduleTabState extends State<ScheduleTab> {
     return [
       Text('Pilih jenis jadwal',
           style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 12),
-      _ScheduleTypeTile(
-        icon: Icons.restaurant_outlined,
-        color: AppColors.feeding,
-        title: 'Jadwal Makan & Mandi',
-        subtitle: 'Atur pengingat harian',
-        onTap: () => _goWithCatPicker(cats, (c) => ReminderScreen(cat: c)),
-      ),
-      _ScheduleTypeTile(
-        icon: Icons.vaccines_outlined,
-        color: AppColors.vaccine,
-        title: 'Jadwal Vaksin',
-        subtitle: 'Catat & ingatkan vaksin berikutnya',
-        onTap: () => _goWithCatPicker(cats, (c) => VaccineScreen(cat: c)),
-      ),
-      _ScheduleTypeTile(
-        icon: Icons.monitor_weight_outlined,
-        color: AppColors.weightAccent,
-        title: 'Catat Berat Badan',
-        subtitle: 'Timbang berkala & lihat tren',
-        onTap: () => _goWithCatPicker(cats, (c) => WeightScreen(cat: c)),
-      ),
-      _ScheduleTypeTile(
-        icon: Icons.child_care_outlined,
-        color: AppColors.pregnancy,
-        title: 'Kalkulator Kehamilan',
-        subtitle: 'Hitung perkiraan tanggal lahir',
-        onTap: () => _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
+      const SizedBox(height: 14),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 14,
+        mainAxisSpacing: 14,
+        childAspectRatio: 0.95,
+        children: [
+          _ScheduleTypeCard(
+            icon: Icons.restaurant_rounded,
+            color: AppColors.feeding,
+            colorSoft: AppColors.feedingSoft,
+            title: 'Jadwal Makan & Mandi',
+            onTap: () => _goWithCatPicker(cats, (c) => ReminderScreen(cat: c)),
+          ),
+          _ScheduleTypeCard(
+            icon: Icons.vaccines_rounded,
+            color: AppColors.vaccine,
+            colorSoft: AppColors.vaccineSoft,
+            title: 'Jadwal Vaksin',
+            onTap: () => _goWithCatPicker(cats, (c) => VaccineScreen(cat: c)),
+          ),
+          _ScheduleTypeCard(
+            icon: Icons.monitor_weight_rounded,
+            color: AppColors.weightAccent,
+            colorSoft: AppColors.weightAccentSoft,
+            title: 'Catat Berat Badan',
+            onTap: () => _goWithCatPicker(cats, (c) => WeightScreen(cat: c)),
+          ),
+          _ScheduleTypeCard(
+            icon: Icons.child_care_rounded,
+            color: AppColors.pregnancy,
+            colorSoft: AppColors.pregnancySoft,
+            title: 'Kalkulator Kehamilan',
+            onTap: () =>
+                _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
+          ),
+        ],
       ),
     ];
   }
@@ -305,36 +316,58 @@ class _SegmentButton extends StatelessWidget {
   }
 }
 
-class _ScheduleTypeTile extends StatelessWidget {
+/// Kartu grid gaya "pilih kategori" -- ikon bulat warna di atas,
+/// label di bawah, tanpa subtitle/chevron. Gantinya list menu memanjang.
+class _ScheduleTypeCard extends StatelessWidget {
   final IconData icon;
   final Color color;
+  final Color colorSoft;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
 
-  const _ScheduleTypeTile({
+  const _ScheduleTypeCard({
     required this.icon,
     required this.color,
+    required this.colorSoft,
     required this.title,
-    required this.subtitle,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(12),
-        leading: CircleAvatar(
-          backgroundColor: color.withValues(alpha: 0.15),
-          child: Icon(icon, color: color, size: 20),
-        ),
-        title:
-            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.divider),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(color: colorSoft, shape: BoxShape.circle),
+                child: Icon(icon, color: color, size: 24),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontWeight: FontWeight.bold, fontSize: 12.5, height: 1.2),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

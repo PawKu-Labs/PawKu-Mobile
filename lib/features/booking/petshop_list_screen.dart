@@ -38,27 +38,56 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.surface,
       appBar: AppBar(title: const Text('Cari Petshop')),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-            child: TextField(
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _load(),
-              decoration: InputDecoration(
-                hintText: 'Cari nama atau alamat petshop',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          _load();
-                        },
-                      ),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: TextField(
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _load(),
+                decoration: InputDecoration(
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  hintText: 'Cari nama atau alamat petshop',
+                  prefixIcon: Container(
+                    margin: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.all(6),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primarySoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.search_rounded,
+                        size: 18, color: AppColors.primary),
+                  ),
+                  suffixIcon: _searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            _load();
+                          },
+                        ),
+                ),
               ),
             ),
           ),
@@ -81,9 +110,17 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.storefront_outlined,
-                              size: 56, color: AppColors.dotInactive),
-                          const SizedBox(height: 16),
+                          Container(
+                            width: 96,
+                            height: 96,
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.storefront_rounded,
+                                size: 40, color: AppColors.primary),
+                          ),
+                          const SizedBox(height: 20),
                           Text(
                             _searchController.text.isEmpty
                                 ? 'Belum ada petshop terdaftar'
@@ -109,7 +146,12 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
                 return RefreshIndicator(
                   onRefresh: () async => _load(),
                   child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      24 + MediaQuery.of(context).padding.bottom,
+                    ),
                     itemCount: shops.length,
                     itemBuilder: (context, i) =>
                         _PetshopCard(petshop: shops[i]),
@@ -130,10 +172,21 @@ class _PetshopCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => PetshopDetailScreen(petshop: petshop),
@@ -148,7 +201,7 @@ class _PetshopCard extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   image: petshop.photoUrl != null
                       ? DecorationImage(
                           image: NetworkImage(petshop.photoUrl!),
@@ -157,7 +210,7 @@ class _PetshopCard extends StatelessWidget {
                       : null,
                 ),
                 child: petshop.photoUrl == null
-                    ? const Icon(Icons.storefront_outlined,
+                    ? const Icon(Icons.storefront_rounded,
                         color: AppColors.primary)
                     : null,
               ),
@@ -171,16 +224,33 @@ class _PetshopCard extends StatelessWidget {
                             fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 3),
                     if (petshop.address != null)
-                      Text(
-                        petshop.address!,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_rounded,
+                              size: 13, color: AppColors.textSecondary),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              petshop.address!,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.chevron_right_rounded,
+                    color: AppColors.primary, size: 18),
+              ),
             ],
           ),
         ),

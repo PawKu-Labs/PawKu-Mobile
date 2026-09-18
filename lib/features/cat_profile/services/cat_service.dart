@@ -43,7 +43,7 @@ class CatService {
     await supabase.storage.from('cat-photos').upload(
           path,
           File(localPath),
-          fileOptions: const FileOptions(upsert: true),
+          fileOptions: FileOptions(upsert: true),
         );
     return supabase.storage.from('cat-photos').getPublicUrl(path);
   }

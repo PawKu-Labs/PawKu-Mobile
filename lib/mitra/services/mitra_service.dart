@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 
@@ -9,6 +11,9 @@ class MitraService {
   Future<String?> get _uid async => supabase.auth.currentUser?.id;
 
   // ---------- PROFIL TOKO ----------
+  /// Pakai order+limit (bukan .maybeSingle()) supaya kalau suatu saat
+  /// ada >1 row toko buat 1 akun (misal sisa data testing/demo),
+  /// app tetap jalan -- ambil yang paling baru, bukan malah error.
   Future<Petshop?> getMyPetshop() async {
     final uid = await _uid;
     if (uid == null) return null;
@@ -16,8 +21,10 @@ class MitraService {
         .from('petshops')
         .select()
         .eq('owner_id', uid)
-        .maybeSingle();
-    return res == null ? null : Petshop.fromJson(res);
+        .order('created_at', ascending: false)
+        .limit(1);
+    final list = res as List;
+    return list.isEmpty ? null : Petshop.fromJson(list.first as Map<String, dynamic>);
   }
 
   /// status default 'pending' -- lihat check constraint di database.
@@ -40,6 +47,74 @@ class MitraService {
       'description': description,
       'status': 'pending',
     });
+  }
+
+  /// Versi lengkap buat wizard 3 step: sekalian WhatsApp, logo, galeri
+  /// foto, dan jam operasional 7 hari. Mengembalikan id petshop baru.
+  Future<String> createPetshopFull({
+    required String name,
+    required String phoneNumber,
+    String? description,
+    String? logoUrl,
+    required List<String> galleryPhotoUrls,
+    required String address,
+    required double latitude,
+    required double longitude,
+    required List<OperatingHour> hours,
+  }) async {
+    final uid = await _uid;
+    if (uid == null) throw Exception('Belum login');
+
+    final res = await supabase
+        .from('petshops')
+        .insert({
+          'owner_id': uid,
+          'name': name,
+          'phone_number': phoneNumber,
+          'description': description,
+          'logo_url': logoUrl,
+          'gallery_photo_urls': galleryPhotoUrls,
+          'address': address,
+          'latitude': latitude,
+          'longitude': longitude,
+          'status': 'pending',
+        })
+        .select('id')
+        .single();
+
+    final petshopId = res['id'] as String;
+
+    if (hours.isNotEmpty) {
+      await supabase
+          .from('petshop_operating_hours')
+          .insert(hours.map((h) => h.toJson(petshopId)).toList());
+    }
+
+    return petshopId;
+  }
+
+  /// Upload 1 foto (logo atau galeri) ke bucket 'petshop-photos'.
+  Future<String> uploadPetshopPhoto(String localPath, String fileName) async {
+    final uid = await _uid;
+    if (uid == null) throw Exception('Belum login');
+    final path = '$uid/$fileName';
+    await supabase.storage.from('petshop-photos').upload(
+          path,
+          File(localPath),
+          fileOptions: FileOptions(upsert: true),
+        );
+    return supabase.storage.from('petshop-photos').getPublicUrl(path);
+  }
+
+  Future<List<OperatingHour>> getOperatingHours(String petshopId) async {
+    final res = await supabase
+        .from('petshop_operating_hours')
+        .select()
+        .eq('petshop_id', petshopId)
+        .order('day_of_week');
+    return (res as List)
+        .map((e) => OperatingHour.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   Future<void> updatePetshop(String id, Map<String, dynamic> fields) async {

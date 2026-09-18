@@ -47,10 +47,27 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     }
   }
 
+  IconData _statusIcon(String status) {
+    switch (status) {
+      case 'menunggu':
+        return Icons.hourglass_top_rounded;
+      case 'dilayani':
+        return Icons.content_cut_rounded;
+      case 'selesai':
+        return Icons.check_circle_rounded;
+      case 'dibatalkan':
+        return Icons.cancel_rounded;
+      default:
+        return Icons.circle;
+    }
+  }
+
   Future<void> _cancel(Booking b) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('Batalkan Booking'),
         content: Text(
             'Batalkan booking ${b.serviceName ?? 'layanan'} di ${b.petshopName ?? 'petshop'}?'),
@@ -87,43 +104,82 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
-            top: 20,
+            top: 22,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Beri Ulasan',
-                  style: Theme.of(ctx).textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text(
-                '${b.serviceName ?? 'Layanan'} di ${b.petshopName ?? 'petshop'}',
-                style: Theme.of(ctx).textTheme.bodyMedium,
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.dotInactive,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
               ),
               const SizedBox(height: 18),
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  5,
-                  (i) => IconButton(
-                    onPressed: () => setSheet(() => rating = i + 1),
-                    icon: Icon(
-                      i < rating ? Icons.star : Icons.star_border,
-                      size: 34,
-                      color: AppColors.warning,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primarySoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.rate_review_rounded,
+                        color: AppColors.primary, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Beri Ulasan',
+                            style: Theme.of(ctx).textTheme.headlineSmall),
+                        Text(
+                          '${b.serviceName ?? 'Layanan'} di ${b.petshopName ?? 'petshop'}',
+                          style: Theme.of(ctx).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(
+                    5,
+                    (i) => IconButton(
+                      onPressed: () => setSheet(() => rating = i + 1),
+                      icon: Icon(
+                        i < rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                        size: 34,
+                        color: AppColors.warning,
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               TextField(
                 controller: commentController,
                 maxLines: 3,
@@ -132,6 +188,11 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               ),
               const SizedBox(height: 20),
               ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text('Kirim Ulasan'),
               ),
@@ -158,7 +219,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Terima kasih atas ulasannya!')),
+          const SnackBar(content: Text('Terima kasih atas ulasannya! 🐾')),
         );
       }
     } catch (e) {
@@ -172,6 +233,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.surface,
       appBar: AppBar(title: const Text('Riwayat Booking')),
       body: FutureBuilder<List<Booking>>(
         future: _future,
@@ -190,9 +252,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.receipt_long_outlined,
-                        size: 56, color: AppColors.dotInactive),
-                    const SizedBox(height: 16),
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.receipt_long_rounded,
+                          size: 40, color: AppColors.primary),
+                    ),
+                    const SizedBox(height: 20),
                     Text('Belum ada riwayat booking',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 8),
@@ -210,12 +280,31 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
           return RefreshIndicator(
             onRefresh: () async => _load(),
             child: ListView.builder(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                20 + MediaQuery.of(context).padding.bottom,
+              ),
               itemCount: list.length,
               itemBuilder: (context, i) {
                 final b = list[i];
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
+                final color = _statusColor(b.status);
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.dotInactive
+                        .withValues(alpha: 0.5)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.08),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -223,16 +312,25 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                       children: [
                         Row(
                           children: [
-                            CircleAvatar(
-                              radius: 20,
-                              backgroundColor: AppColors.primarySoft,
-                              backgroundImage: b.catPhotoUrl != null
-                                  ? NetworkImage(b.catPhotoUrl!)
-                                  : null,
-                              child: b.catPhotoUrl == null
-                                  ? const Icon(Icons.pets,
-                                      size: 18, color: AppColors.primary)
-                                  : null,
+                            Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                    color: color.withValues(alpha: 0.4),
+                                    width: 2),
+                              ),
+                              child: CircleAvatar(
+                                radius: 20,
+                                backgroundColor: AppColors.primarySoft,
+                                backgroundImage: b.catPhotoUrl != null
+                                    ? NetworkImage(b.catPhotoUrl!)
+                                    : null,
+                                child: b.catPhotoUrl == null
+                                    ? const Icon(Icons.pets,
+                                        size: 18, color: AppColors.primary)
+                                    : null,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -255,19 +353,26 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 4),
+                                  horizontal: 10, vertical: 5),
                               decoration: BoxDecoration(
-                                color: _statusColor(b.status)
-                                    .withValues(alpha: 0.12),
+                                color: color.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Text(
-                                b.statusLabel,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: _statusColor(b.status),
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(_statusIcon(b.status),
+                                      size: 12, color: color),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    b.statusLabel,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: color,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -289,12 +394,20 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                             ),
                             const Spacer(),
                             if (b.queueNumber != null)
-                              Text(
-                                'Antrian #${b.queueNumber}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  'Antrian #${b.queueNumber}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
                           ],
@@ -310,18 +423,30 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: b.canReview
-                                ? ElevatedButton(
+                                ? ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
+                                    ),
                                     onPressed: () => _review(b),
-                                    child: const Text('Beri Ulasan'),
+                                    icon: const Icon(Icons.star_rounded,
+                                        size: 18),
+                                    label: const Text('Beri Ulasan'),
                                   )
-                                : OutlinedButton(
+                                : OutlinedButton.icon(
                                     onPressed: () => _cancel(b),
                                     style: OutlinedButton.styleFrom(
                                       foregroundColor: AppColors.danger,
                                       side: const BorderSide(
                                           color: AppColors.danger),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12)),
                                     ),
-                                    child: const Text('Batalkan Booking'),
+                                    icon: const Icon(
+                                        Icons.close_rounded, size: 18),
+                                    label: const Text('Batalkan Booking'),
                                   ),
                           ),
                         ],
@@ -329,7 +454,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           const SizedBox(height: 10),
                           Row(
                             children: [
-                              const Icon(Icons.check_circle_outline,
+                              const Icon(Icons.check_circle_rounded,
                                   size: 14, color: AppColors.success),
                               const SizedBox(width: 6),
                               Text('Sudah diulas',

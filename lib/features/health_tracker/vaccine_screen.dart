@@ -50,14 +50,14 @@ class _VaccineScreenState extends State<VaccineScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
-            top: 20,
+            top: 22,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
           ),
           child: SingleChildScrollView(
@@ -65,9 +65,35 @@ class _VaccineScreenState extends State<VaccineScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Tambah Riwayat Vaksin',
-                    style: Theme.of(ctx).textTheme.headlineSmall),
-                const SizedBox(height: 16),
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: const BoxDecoration(
+                        color: AppColors.vaccineSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.vaccines_rounded,
+                          color: AppColors.vaccine, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('Tambah Riwayat Vaksin',
+                        style: Theme.of(ctx).textTheme.headlineSmall),
+                  ],
+                ),
+                const SizedBox(height: 18),
                 DropdownButtonFormField<String>(
                   initialValue: vaccineName,
                   isExpanded: true,
@@ -97,6 +123,7 @@ class _VaccineScreenState extends State<VaccineScreen> {
                 ],
                 const SizedBox(height: 12),
                 InkWell(
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () async {
                     final p = await showDatePicker(
                       context: ctx,
@@ -115,6 +142,7 @@ class _VaccineScreenState extends State<VaccineScreen> {
                 ),
                 const SizedBox(height: 12),
                 InkWell(
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () async {
                     final p = await showDatePicker(
                       context: ctx,
@@ -149,9 +177,14 @@ class _VaccineScreenState extends State<VaccineScreen> {
                       const InputDecoration(labelText: 'Catatan (opsional)'),
                 ),
                 const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Simpan'),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.vaccine),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Simpan'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
@@ -259,8 +292,9 @@ class _VaccineScreenState extends State<VaccineScreen> {
     return Scaffold(
       appBar: AppBar(title: Text('Vaksin ${widget.cat.name}')),
       floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: AppColors.vaccine,
         onPressed: _openAddSheet,
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah'),
       ),
       body: FutureBuilder<List<VaccineRecord>>(
@@ -280,9 +314,17 @@ class _VaccineScreenState extends State<VaccineScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.vaccines_outlined,
-                        size: 56, color: AppColors.dotInactive),
-                    const SizedBox(height: 16),
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: const BoxDecoration(
+                        color: AppColors.vaccineSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.vaccines_rounded,
+                          size: 44, color: AppColors.vaccine),
+                    ),
+                    const SizedBox(height: 20),
                     Text('Belum ada riwayat vaksin',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 8),
@@ -306,35 +348,44 @@ class _VaccineScreenState extends State<VaccineScreen> {
             padding: const EdgeInsets.all(20),
             children: [
               if (upcoming.isNotEmpty) ...[
-                Card(
-                  color: AppColors.primarySoft,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.event_available,
-                            color: AppColors.primary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Vaksin berikutnya',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium),
-                              Text(
-                                upcoming.first.vaccineName,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.vaccineSoft,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
                         ),
-                        _dueBadge(upcoming.first),
-                      ],
-                    ),
+                        child: const Icon(Icons.event_available_rounded,
+                            color: AppColors.vaccine),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Vaksin berikutnya',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium),
+                            Text(
+                              upcoming.first.vaccineName,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      _dueBadge(upcoming.first),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -352,11 +403,15 @@ class _VaccineScreenState extends State<VaccineScreen> {
                       children: [
                         Row(
                           children: [
-                            const CircleAvatar(
-                              radius: 18,
-                              backgroundColor: AppColors.primarySoft,
-                              child: Icon(Icons.vaccines_outlined,
-                                  size: 18, color: AppColors.primary),
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: const BoxDecoration(
+                                color: AppColors.vaccineSoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.vaccines_rounded,
+                                  size: 18, color: AppColors.vaccine),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -375,7 +430,7 @@ class _VaccineScreenState extends State<VaccineScreen> {
                         const SizedBox(height: 8),
                         Row(
                           children: [
-                            Icon(Icons.calendar_today_outlined,
+                            const Icon(Icons.calendar_today_outlined,
                                 size: 14,
                                 color: AppColors.textSecondary),
                             const SizedBox(width: 6),
