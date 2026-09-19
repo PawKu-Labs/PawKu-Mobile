@@ -105,6 +105,8 @@ class AdminService {
   }
 
   /// Cari akun yang BUKAN admin, buat dipromosikan.
+  /// (Masih disediakan buat kasus khusus, tapi UI utama sekarang
+  /// pakai [createAdmin] buat bikin akun baru langsung.)
   Future<List<Map<String, dynamic>>> searchPromotableUsers(
       String keyword) async {
     if (keyword.trim().isEmpty) return [];
@@ -135,5 +137,53 @@ class AdminService {
     await supabase
         .from('profiles')
         .update({'role': 'pemilik_kucing'}).eq('id', userId);
+  }
+
+  // ---------- Create / block / unblock / delete akun admin ----------
+  // Semua ini nyentuh Supabase Auth (bukan cuma tabel profiles), jadi
+  // dijalankan lewat Edge Function 'manage-admin' yang pegang
+  // service_role key di server -- bukan di app Flutter ini.
+  Future<Map<String, dynamic>> _callManageAdmin(
+      Map<String, dynamic> body) async {
+    final res = await supabase.functions.invoke('manage-admin', body: body);
+    final data = res.data;
+    if (res.status != 200) {
+      final message = (data is Map && data['error'] != null)
+          ? data['error'] as String
+          : 'Gagal memproses permintaan';
+      throw Exception(message);
+    }
+    return (data as Map).cast<String, dynamic>();
+  }
+
+  /// Bikin akun admin baru langsung (bukan promosikan user lama).
+  Future<void> createAdmin({
+    required String email,
+    required String password,
+    required String username,
+  }) async {
+    await _callManageAdmin({
+      'action': 'create',
+      'email': email,
+      'password': password,
+      'username': username,
+    });
+  }
+
+  /// Blokir akun -- beneran dicegah login (bukan cuma flag tampilan).
+  /// Pas dia coba login, Supabase Auth bakal nolak dengan pesan akun
+  /// diblokir.
+  Future<void> blockAdmin(String userId) async {
+    await _callManageAdmin({'action': 'block', 'userId': userId});
+  }
+
+  Future<void> unblockAdmin(String userId) async {
+    await _callManageAdmin({'action': 'unblock', 'userId': userId});
+  }
+
+  /// Hapus akun admin PERMANEN, termasuk akun login-nya di Supabase Auth.
+  /// Tidak bisa dibatalkan.
+  Future<void> deleteAdminPermanently(String userId) async {
+    await _callManageAdmin({'action': 'delete', 'userId': userId});
   }
 }
