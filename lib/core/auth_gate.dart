@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/supabase_client.dart';
-import 'package:pawku/features/onboarding/onboarding_screen.dart';
+import 'package:pawku/features/auth/login_screen.dart';
 import 'package:pawku/features/home/home_screen.dart';
 import 'package:pawku/admin/admin_dashboard_screen.dart';
 
@@ -23,7 +23,7 @@ class AuthGate extends StatelessWidget {
         final session = supabase.auth.currentSession;
 
         if (session == null) {
-          return const OnboardingScreen();
+          return const LoginScreen();
         }
         return const _RoleRouter();
       },
