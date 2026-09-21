@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/utils/app_feedback.dart';
@@ -21,11 +22,10 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
   final _weightController = TextEditingController();
 
   String? _selectedRas;
-  String _jenisKelamin = 'jantan'; // 'jantan' atau 'betina'
+  String _jenisKelamin = 'jantan';
   DateTime? _tanggalLahir;
   bool _isLoading = false;
 
-  // Daftar ras kucing umum
   final List<String> _rasList = [
     'Domestik / Kampung',
     'Persia',
@@ -71,6 +71,7 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
         );
       },
     );
+
     if (picked != null) {
       setState(() {
         _tanggalLahir = picked;
@@ -88,41 +89,59 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
     }
 
     setState(() => _isLoading = true);
+
     try {
       final userId = supabase.auth.currentUser?.id;
-      if (userId == null) throw Exception('Sesi pengguna tidak ditemukan. Silakan masuk kembali.');
 
-      // Simpan profil pengguna (nama)
+      if (userId == null) {
+        throw Exception(
+          'Sesi pengguna tidak ditemukan. Silakan masuk kembali.',
+        );
+      }
+
+      final weight = _weightController.text.trim().isNotEmpty
+          ? double.tryParse(_weightController.text.replaceAll(',', '.'))
+          : null;
+
+      // Simpan data profil terlebih dahulu.
+      // onboarding_completed masih false sampai data kucing berhasil disimpan.
       await supabase.from('profiles').upsert({
         'id': userId,
         'full_name': widget.ownerName,
+        'onboarding_completed': false,
       });
 
-      // Simpan data peliharaan ke tabel cats
+      // Simpan data kucing.
       await supabase.from('cats').insert({
         'owner_id': userId,
         'name': _nameController.text.trim(),
         'breed': _selectedRas,
         'gender': _jenisKelamin,
-        'birthdate': _tanggalLahir?.toIso8601String().split('T').first,
-        'weight':
-            _weightController.text.isNotEmpty
-                ? double.tryParse(_weightController.text.replaceAll(',', '.'))
-                : null,
+        'birth_date': _tanggalLahir != null
+            ? _tanggalLahir!.toIso8601String().split('T').first
+            : null,
+        'weight': weight,
       });
 
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          PageRouteBuilder(
-            pageBuilder: (_, __, ___) => const AuthGate(),
-            transitionsBuilder: (_, animation, __, child) {
-              return FadeTransition(opacity: animation, child: child);
-            },
-            transitionDuration: const Duration(milliseconds: 400),
-          ),
-          (route) => false,
-        );
-      }
+      // Semua data berhasil disimpan.
+      // Tandai onboarding sudah selesai.
+      await supabase
+          .from('profiles')
+          .update({'onboarding_completed': true})
+          .eq('id', userId);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        PageRouteBuilder(
+          pageBuilder: (_, __, ___) => const AuthGate(),
+          transitionsBuilder: (_, animation, __, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+          transitionDuration: const Duration(milliseconds: 400),
+        ),
+        (route) => false,
+      );
     } catch (e) {
       if (mounted) {
         AppFeedback.showError(
@@ -132,15 +151,28 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
+
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
@@ -159,24 +191,31 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // App bar + progress
+            // App bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Row(
                 children: [
                   IconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 20, color: AppColors.textPrimary),
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 20,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ],
               ),
             ),
+
+            // Progress
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28),
               child: const AuthProgressBar(totalSteps: 4, currentStep: 4),
             ),
+
             const SizedBox(height: 24),
+
             // Header
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -204,7 +243,9 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                 ],
               ),
             ),
+
             const SizedBox(height: 20),
+
             // Form
             Expanded(
               child: SingleChildScrollView(
@@ -214,9 +255,10 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ─── Nama ───
+                      // Nama
                       _buildSectionLabel('Nama'),
                       const SizedBox(height: 8),
+
                       TextFormField(
                         controller: _nameController,
                         style: _fieldTextStyle,
@@ -228,36 +270,44 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 20),
 
-                      // ─── Ras ───
+                      // Ras
                       _buildSectionLabel('Ras'),
                       const SizedBox(height: 8),
+
                       DropdownButtonFormField<String>(
                         value: _selectedRas,
                         style: _fieldTextStyle,
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                            color: AppColors.textSecondary),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.textSecondary,
+                        ),
                         decoration: _inputDecoration('Pilih ras'),
                         dropdownColor: Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         items: _rasList
-                            .map((r) => DropdownMenuItem(
-                                  value: r,
-                                  child: Text(
-                                    r,
-                                    style: _fieldTextStyle,
-                                  ),
-                                ))
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r,
+                                child: Text(r, style: _fieldTextStyle),
+                              ),
+                            )
                             .toList(),
-                        onChanged: (val) =>
-                            setState(() => _selectedRas = val),
+                        onChanged: (val) {
+                          setState(() {
+                            _selectedRas = val;
+                          });
+                        },
                       ),
+
                       const SizedBox(height: 20),
 
-                      // ─── Jenis Kelamin ───
+                      // Jenis Kelamin
                       _buildSectionLabel('Jenis kelamin'),
                       const SizedBox(height: 10),
+
                       Row(
                         children: [
                           Expanded(
@@ -265,8 +315,11 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                               label: 'Jantan',
                               icon: Icons.male_rounded,
                               selected: _jenisKelamin == 'jantan',
-                              onTap: () =>
-                                  setState(() => _jenisKelamin = 'jantan'),
+                              onTap: () {
+                                setState(() {
+                                  _jenisKelamin = 'jantan';
+                                });
+                              },
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -275,17 +328,22 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                               label: 'Betina',
                               icon: Icons.female_rounded,
                               selected: _jenisKelamin == 'betina',
-                              onTap: () =>
-                                  setState(() => _jenisKelamin = 'betina'),
+                              onTap: () {
+                                setState(() {
+                                  _jenisKelamin = 'betina';
+                                });
+                              },
                             ),
                           ),
                         ],
                       ),
+
                       const SizedBox(height: 20),
 
-                      // ─── Tanggal Lahir ───
+                      // Tanggal Lahir
                       _buildSectionLabel('Tanggal lahir'),
                       const SizedBox(height: 8),
+
                       GestureDetector(
                         onTap: _pickDate,
                         child: Container(
@@ -309,12 +367,13 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                                     fontWeight: FontWeight.w500,
                                     color: _tanggalLahir != null
                                         ? AppColors.textPrimary
-                                        : AppColors.textSecondary
-                                            .withValues(alpha: 0.6),
+                                        : AppColors.textSecondary.withValues(
+                                            alpha: 0.6,
+                                          ),
                                   ),
                                 ),
                               ),
-                              Icon(
+                              const Icon(
                                 Icons.calendar_today_outlined,
                                 size: 18,
                                 color: AppColors.textSecondary,
@@ -323,25 +382,31 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
 
-                      // ─── Berat Badan ───
+                      // Berat Badan
                       _buildSectionLabel('Berat badan'),
                       const SizedBox(height: 8),
+
                       TextFormField(
                         controller: _weightController,
                         keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true),
+                          decimal: true,
+                        ),
                         style: _fieldTextStyle,
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d+[,.]?\d{0,2}')),
+                            RegExp(r'^\d+[,.]?\d{0,2}'),
+                          ),
                         ],
                         decoration: _inputDecoration('0').copyWith(
                           suffixIcon: Container(
                             margin: const EdgeInsets.only(right: 12),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primarySoft,
                               borderRadius: BorderRadius.circular(8),
@@ -359,9 +424,10 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                           suffixIconConstraints: const BoxConstraints(),
                         ),
                       ),
+
                       const SizedBox(height: 32),
 
-                      // ─── Tombol Lanjut ───
+                      // Tombol
                       SizedBox(
                         height: 52,
                         child: ElevatedButton(
@@ -391,6 +457,7 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                               : const Text('Lanjut'),
                         ),
                       ),
+
                       const SizedBox(height: 36),
                     ],
                   ),
@@ -425,8 +492,7 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
       ),
       filled: true,
       fillColor: const Color(0xFFF7F7FA),
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
@@ -447,14 +513,13 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
   }
 
   TextStyle get _fieldTextStyle => const TextStyle(
-        fontFamily: 'Montserrat',
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: 'Montserrat',
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    color: AppColors.textPrimary,
+  );
 }
 
-/// Toggle button untuk Jenis Kelamin
 class _GenderOption extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -498,8 +563,7 @@ class _GenderOption extends StatelessWidget {
                 fontFamily: 'Montserrat',
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color:
-                    selected ? AppColors.primary : AppColors.textSecondary,
+                color: selected ? AppColors.primary : AppColors.textSecondary,
               ),
             ),
           ],

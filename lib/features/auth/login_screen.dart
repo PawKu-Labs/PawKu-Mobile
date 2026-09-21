@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,17 +17,49 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  /// Redirect URL untuk login Google (harus sama dengan yang didaftarkan di
+  /// Supabase → Authentication → URL Configuration, AndroidManifest.xml,
+  /// dan Info.plist).
+  static const String _oauthRedirectUrl = 'io.pawku.app://login-callback/';
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
 
+  StreamSubscription<AuthState>? _authSub;
+  bool _hasNavigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Dengarkan perubahan auth: setelah login Google berhasil dan user
+    // kembali ke app lewat deep link, arahkan ke AuthGate.
+    _authSub = supabase.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedIn) {
+        _goToAuthGate();
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _authSub?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  /// Pindah ke AuthGate satu kali saja (mencegah navigasi ganda karena
+  /// login email dan listener auth bisa terpicu bersamaan).
+  void _goToAuthGate() {
+    if (!mounted || _hasNavigated) return;
+    _hasNavigated = true;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (route) => false,
+    );
   }
 
   Future<void> _handleLogin() async {
@@ -43,12 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      if (mounted) {
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const AuthGate()),
-          (route) => false,
-        );
-      }
+      _goToAuthGate();
     } on AuthException catch (e) {
       if (mounted) {
         AppFeedback.showError(
@@ -71,11 +100,34 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleGoogleLogin() async {
-    // TODO: supabase.auth.signInWithOAuth(OAuthProvider.google)
-    AppFeedback.showInfo(
-      context,
-      message: 'Fitur masuk dengan Google segera hadir!',
-    );
+    setState(() => _isLoading = true);
+    try {
+      // Membuka browser untuk login Google. Setelah berhasil, user kembali
+      // ke app lewat deep link dan listener di initState akan mengarahkan
+      // ke AuthGate.
+      await supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: kIsWeb ? null : _oauthRedirectUrl,
+      );
+    } on AuthException catch (e) {
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          title: 'Gagal Masuk',
+          message: AppFeedback.getErrorMessage(e),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          title: 'Gagal Masuk',
+          message: AppFeedback.getErrorMessage(e),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -135,8 +187,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: _fieldTextStyle,
                   decoration: _inputDecoration('Email'),
                   validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Password wajib diisi';
+                    final v = value?.trim() ?? '';
+                    if (v.isEmpty) return 'Email wajib diisi';
+                    final emailRegex = RegExp(
+                      r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$',
+                    );
+                    if (!emailRegex.hasMatch(v)) {
+                      return 'Format email tidak valid';
                     }
                     return null;
                   },
@@ -164,26 +221,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
+                  // Login hanya perlu memastikan password tidak kosong.
+                  // Aturan kekuatan password hanya berlaku di halaman daftar.
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return 'Password wajib diisi';
-                    }
-                    if (value.length < 8) {
-                      return 'Password minimal 8 karakter';
-                    }
-                    if (!value.contains(RegExp(r'[A-Z]'))) {
-                      return 'Password harus mengandung huruf besar';
-                    }
-                    if (!value.contains(RegExp(r'[a-z]'))) {
-                      return 'Password harus mengandung huruf kecil';
-                    }
-                    if (!value.contains(RegExp(r'[0-9]'))) {
-                      return 'Password harus mengandung angka';
-                    }
-                    if (!value.contains(
-                      RegExp(r'[!@#$%^&*(),.?":{}|<>\-_+=\[\]\\\/~`]'),
-                    )) {
-                      return 'Password harus mengandung simbol';
                     }
                     return null;
                   },

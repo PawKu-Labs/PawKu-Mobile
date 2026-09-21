@@ -137,11 +137,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleGoogleRegister() async {
-    // TODO: supabase.auth.signInWithOAuth(OAuthProvider.google)
-    AppFeedback.showInfo(
-      context,
-      message: 'Fitur pendaftaran dengan Google segera hadir!',
-    );
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await supabase.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: 'io.pawku.app://login-callback/',
+      );
+
+      debugPrint('OAuth started: $result');
+    } on AuthException catch (e) {
+      debugPrint('Google OAuth AuthException: ${e.message}');
+
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          title: 'Gagal Mendaftar dengan Google',
+          message: AppFeedback.getErrorMessage(e),
+        );
+
+        setState(() => _isLoading = false);
+      }
+    } catch (e) {
+      debugPrint('Google OAuth Error: $e');
+
+      if (mounted) {
+        AppFeedback.showError(
+          context,
+          title: 'Gagal Mendaftar dengan Google',
+          message: AppFeedback.getErrorMessage(e),
+        );
+
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
