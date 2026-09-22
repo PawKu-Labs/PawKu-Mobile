@@ -29,6 +29,18 @@ class BookingService {
         .toList();
   }
 
+  /// Jam operasional buat ditampilkan di halaman detail petshop.
+  Future<List<OperatingHour>> getOperatingHours(String petshopId) async {
+    final res = await supabase
+        .from('petshop_operating_hours')
+        .select()
+        .eq('petshop_id', petshopId)
+        .order('day_of_week');
+    return (res as List)
+        .map((e) => OperatingHour.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   /// Rata-rata rating sebuah petshop, dihitung on-the-fly dari tabel reviews
   /// (sengaja tidak disimpan sebagai kolom -- hindari data ganda).
   Future<({double? avg, int count})> getPetshopRating(String petshopId) async {

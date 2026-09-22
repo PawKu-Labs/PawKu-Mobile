@@ -94,14 +94,33 @@ class AdminService {
     await supabase.from('petshops').delete().eq('id', petshopId);
   }
 
+  /// Jam operasional buat ditampilkan pas Admin review pengajuan toko.
+  /// Query sama persis kayak punya MitraService, tapi sengaja
+  /// diduplikasi di sini -- AdminService berdiri sendiri, gak
+  /// bergantung ke service milik role lain.
+  Future<List<OperatingHour>> getOperatingHours(String petshopId) async {
+    final res = await supabase
+        .from('petshop_operating_hours')
+        .select()
+        .eq('petshop_id', petshopId)
+        .order('day_of_week');
+    return (res as List)
+        .map((e) => OperatingHour.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   // ---------- FR-29: kelola akun Admin (Super Admin saja) ----------
+  /// Sengaja gak nampilin akun yang lagi login sendiri -- gak ada aksi
+  /// yang relevan buat diri sendiri di layar ini.
   Future<List<Map<String, dynamic>>> getAdmins() async {
+    final myId = await _uid;
     final res = await supabase
         .from('profiles')
         .select()
         .inFilter('role', ['admin', 'super_admin'])
         .order('created_at');
-    return (res as List).cast<Map<String, dynamic>>();
+    final list = (res as List).cast<Map<String, dynamic>>();
+    return list.where((p) => p['id'] != myId).toList();
   }
 
   /// Cari akun yang BUKAN admin, buat dipromosikan.

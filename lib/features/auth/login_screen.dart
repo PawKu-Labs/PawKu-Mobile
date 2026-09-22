@@ -35,6 +35,38 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
+
+      // Kredensial benar, tapi sebelum lanjut ke AuthGate, cek dulu
+      // apakah akunnya dinonaktifkan Super Admin. Kalau iya, sign-out
+      // lagi dan TETAP di layar login -- jangan sampai sempat ke-route
+      // kemana pun.
+      final userId = supabase.auth.currentUser?.id;
+      if (userId != null) {
+        final profile = await supabase
+            .from('profiles')
+            .select('is_active')
+            .eq('id', userId)
+            .maybeSingle();
+        final isActive = profile?['is_active'] as bool? ?? true;
+
+        if (!isActive) {
+          await supabase.auth.signOut();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Akun kamu dinonaktifkan oleh Super Admin. '
+                  'Hubungi admin untuk info lebih lanjut.',
+                ),
+                backgroundColor: AppColors.danger,
+                duration: Duration(seconds: 4),
+              ),
+            );
+          }
+          return;
+        }
+      }
+
       if (mounted) {
         // Lewat AuthGate lagi (bukan langsung '/home') supaya role
         // di-cek ulang -- mitra petshop diarahkan ke dashboard mitra,

@@ -172,6 +172,11 @@ class _PetshopCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Pakai displayImageUrl (logo -> galeri -> photoUrl lama), bukan
+    // photoUrl langsung -- petshop yang daftar lewat wizard cuma ngisi
+    // logo/galeri, kolom photoUrl-nya selalu kosong.
+    final img = petshop.displayImageUrl;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -202,14 +207,14 @@ class _PetshopCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(16),
-                  image: petshop.photoUrl != null
+                  image: img != null
                       ? DecorationImage(
-                          image: NetworkImage(petshop.photoUrl!),
+                          image: NetworkImage(img),
                           fit: BoxFit.cover,
                         )
                       : null,
                 ),
-                child: petshop.photoUrl == null
+                child: img == null
                     ? const Icon(Icons.storefront_rounded,
                         color: AppColors.primary)
                     : null,

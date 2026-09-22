@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/booking_form_screen.dart';
+import 'package:pawku/mitra/widgets/location_map_picker.dart';
 
 /// FR-17: daftar layanan & harga sebuah petshop
 class PetshopDetailScreen extends StatefulWidget {
@@ -39,9 +41,34 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   Future<_DetailData> _fetch() async {
     final services = await _service.getServices(widget.petshop.id);
     final rating = await _service.getPetshopRating(widget.petshop.id);
+    final hours = await _service.getOperatingHours(widget.petshop.id);
     return _DetailData(
-        services: services, avgRating: rating.avg, reviewCount: rating.count);
+      services: services,
+      avgRating: rating.avg,
+      reviewCount: rating.count,
+      hours: hours,
+    );
   }
+
+  String _normalizePhone(String raw) {
+    var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (digits.startsWith('+')) digits = digits.substring(1);
+    if (digits.startsWith('0')) digits = '62${digits.substring(1)}';
+    return digits;
+  }
+
+  Future<void> _launch(Uri uri) async {
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gak bisa membuka aplikasi')),
+      );
+    }
+  }
+
+  void _call(String phone) => _launch(Uri.parse('tel:$phone'));
+  void _whatsapp(String phone) =>
+      _launch(Uri.parse('https://wa.me/${_normalizePhone(phone)}'));
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +85,17 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));
           }
           final data = snapshot.data!;
+          final p = widget.petshop;
+
+          // Pakai displayImageUrl (logo -> galeri -> photoUrl lama),
+          // bukan photoUrl langsung -- petshop dari wizard cuma ngisi
+          // logo/galeri, kolom photoUrl lama selalu kosong.
+          final headerImg = p.displayImageUrl;
+          // Kalau header udah pakai foto galeri pertama (karena gak ada
+          // logo), jangan diulang lagi di baris galeri di bawah.
+          final galleryToShow = p.logoUrl == null && p.galleryPhotoUrls.isNotEmpty
+              ? p.galleryPhotoUrls.skip(1).toList()
+              : p.galleryPhotoUrls;
 
           return ListView(
             padding: EdgeInsets.fromLTRB(
@@ -67,13 +105,13 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
               20 + MediaQuery.of(context).padding.bottom,
             ),
             children: [
-              if (widget.petshop.photoUrl != null)
+              if (headerImg != null)
                 Stack(
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: Image.network(
-                        widget.petshop.photoUrl!,
+                        headerImg,
                         height: 170,
                         width: double.infinity,
                         fit: BoxFit.cover,
@@ -136,7 +174,36 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                       ),
                   ],
                 ),
-              if (widget.petshop.photoUrl != null) const SizedBox(height: 16),
+              if (headerImg != null) const SizedBox(height: 16),
+
+              // Galeri foto tambahan (selain yang udah dipajang di header)
+              if (galleryToShow.isNotEmpty) ...[
+                SizedBox(
+                  height: 72,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: galleryToShow.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 8),
+                    itemBuilder: (context, i) => ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.network(
+                        galleryToShow[i],
+                        width: 72,
+                        height: 72,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 72,
+                          height: 72,
+                          color: AppColors.dotInactive.withValues(alpha: 0.3),
+                          child: const Icon(Icons.broken_image_outlined,
+                              size: 18, color: AppColors.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               Container(
                 width: double.infinity,
@@ -158,7 +225,7 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(widget.petshop.name,
+                          child: Text(p.name,
                               style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.bold)),
@@ -183,7 +250,7 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                                   Theme.of(context).textTheme.bodyMedium),
                       ],
                     ),
-                    if (widget.petshop.address != null) ...[
+                    if (p.address != null) ...[
                       const SizedBox(height: 10),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,7 +266,7 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(widget.petshop.address!,
+                            child: Text(p.address!,
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodyMedium),
@@ -207,15 +274,164 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                         ],
                       ),
                     ],
-                    if (widget.petshop.description != null) ...[
+                    if (p.description != null) ...[
                       const SizedBox(height: 10),
-                      Text(widget.petshop.description!,
+                      Text(p.description!,
                           style: Theme.of(context).textTheme.bodyMedium),
+                    ],
+                    if (p.phoneNumber != null) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _call(p.phoneNumber!),
+                              icon: const Icon(Icons.call_rounded, size: 16),
+                              label: const Text('Telepon'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(
+                                    color: AppColors.primary),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () => _whatsapp(p.phoneNumber!),
+                              icon: const Icon(Icons.chat_rounded, size: 16),
+                              label: const Text('WhatsApp'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF25D366),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ],
                 ),
               ),
               const SizedBox(height: 22),
+
+              // ---- Lokasi (peta, buka rute Google Maps) ----
+              if (p.latitude != null && p.longitude != null) ...[
+                Row(
+                  children: [
+                    const Icon(Icons.map_rounded,
+                        size: 18, color: AppColors.primary),
+                    const SizedBox(width: 6),
+                    Text('Lokasi',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: LocationMapPicker(
+                    readOnly: true,
+                    height: 160,
+                    initialLat: p.latitude,
+                    initialLng: p.longitude,
+                  ),
+                ),
+                const SizedBox(height: 22),
+              ],
+
+              // ---- Jam Operasional ----
+              if (data.hours.isNotEmpty) ...[
+                Row(
+                  children: [
+                    const Icon(Icons.schedule_rounded,
+                        size: 18, color: AppColors.primary),
+                    const SizedBox(width: 6),
+                    Text('Jam Operasional',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.06),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: List.generate(data.hours.length, (i) {
+                      final h = data.hours[i];
+                      // weekday: 1=Senin .. 7=Minggu, dayOfWeek: 0=Senin..6=Minggu
+                      final isToday =
+                          h.dayOfWeek == DateTime.now().weekday - 1;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: i < data.hours.length - 1
+                            ? const BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                      color: AppColors.divider, width: 0.6),
+                                ),
+                              )
+                            : null,
+                        child: Row(
+                          children: [
+                            Text(
+                              h.dayName,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isToday
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                                color: isToday
+                                    ? AppColors.primary
+                                    : AppColors.textPrimary,
+                              ),
+                            ),
+                            if (isToday) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text('Hari ini',
+                                    style: TextStyle(
+                                        fontSize: 9.5,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                            const Spacer(),
+                            Text(
+                              h.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: isToday
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: h.isClosed
+                                    ? AppColors.danger
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+                const SizedBox(height: 22),
+              ],
 
               Row(
                 children: [
@@ -292,7 +508,7 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => BookingFormScreen(
-                              petshop: widget.petshop,
+                              petshop: p,
                               service: s,
                             ),
                           ),
@@ -314,9 +530,11 @@ class _DetailData {
   final List<PetshopService> services;
   final double? avgRating;
   final int reviewCount;
+  final List<OperatingHour> hours;
   _DetailData({
     required this.services,
     this.avgRating,
     required this.reviewCount,
+    required this.hours,
   });
 }
