@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
-import 'package:pawku/core/auth_gate.dart';
 import 'package:pawku/core/routes/app_routes.dart';
+import 'package:pawku/features/auth/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,11 +22,10 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
 
-      // AuthGate menentukan halaman pertama
-      // berdasarkan status login dan role user
-      home: const AuthGate(),
+      // Halaman awal: SplashScreen yang menampilkan logo PawKu
+      home: const SplashScreen(),
 
-      // Routing dipusatkan di AppRoutes
+      // Routing terpusat di AppRoutes
       routes: AppRoutes.routes,
     );
   }
