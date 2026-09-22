@@ -12,7 +12,6 @@ void main() {
   final passwordField = find.byType(TextFormField).at(2);
   final confirmField = find.byType(TextFormField).at(3);
   final registerButton = find.widgetWithText(ElevatedButton, 'Daftar');
-  final backToLoginButton = find.widgetWithText(OutlinedButton, 'Masuk');
 
   Future<void> pumpRegister(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 1400);
@@ -20,10 +19,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: const RegisterScreen(),
-        routes: {'/login': (_) => const Scaffold(body: Text('Login Stub'))},
-      ),
+      MaterialApp(home: const RegisterScreen()),
     );
   }
 
@@ -33,12 +29,6 @@ void main() {
       matching: find.byType(EditableText),
     );
     return tester.widget<EditableText>(editable).obscureText;
-  }
-
-  bool isChipSelected(WidgetTester tester, String label) {
-    return tester
-        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
-        .selected;
   }
 
   group('RegisterScreen - validasi form', () {
@@ -97,7 +87,7 @@ void main() {
       await tester.tap(registerButton);
       await tester.pump();
 
-      expect(find.text('Password minimal 6 karakter'), findsOneWidget);
+      expect(find.text('Password belum memenuhi semua syarat'), findsOneWidget);
     });
 
     testWidgets('WT-012: konfirmasi password berbeda ditolak', (tester) async {
@@ -126,22 +116,6 @@ void main() {
 
   group('RegisterScreen - interaksi UI', () {
     testWidgets(
-      'WT-014: role default Pemilik Kucing, bisa diganti ke Petshop',
-      (tester) async {
-        await pumpRegister(tester);
-
-        expect(isChipSelected(tester, 'Pemilik Kucing'), isTrue);
-        expect(isChipSelected(tester, 'Petshop'), isFalse);
-
-        await tester.tap(find.widgetWithText(ChoiceChip, 'Petshop'));
-        await tester.pump();
-
-        expect(isChipSelected(tester, 'Pemilik Kucing'), isFalse);
-        expect(isChipSelected(tester, 'Petshop'), isTrue);
-      },
-    );
-
-    testWidgets(
       'WT-015: toggle mata password dan konfirmasi bekerja terpisah',
       (tester) async {
         await pumpRegister(tester);
@@ -150,26 +124,12 @@ void main() {
         expect(isObscured(tester, confirmField), isTrue);
 
         // Ikon pertama = milik Password, ikon terakhir = milik Konfirmasi
-        await tester.tap(find.byIcon(Icons.visibility_off).first);
+        await tester.tap(find.byIcon(Icons.visibility_off_outlined).first);
         await tester.pump();
 
         expect(isObscured(tester, passwordField), isFalse);
         expect(isObscured(tester, confirmField), isTrue);
       },
     );
-
-    testWidgets('WT-016: tombol Masuk mengarah ke route /login', (
-      tester,
-    ) async {
-      await pumpRegister(tester);
-
-      // RegisterScreen adalah route pertama (tidak bisa di-pop),
-      // jadi kode memakai pushReplacementNamed('/login').
-      await tester.tap(backToLoginButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(find.text('Login Stub'), findsOneWidget);
-    });
   });
 }

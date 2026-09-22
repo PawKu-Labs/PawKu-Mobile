@@ -1,5 +1,6 @@
 /// Semua model untuk modul kesehatan dikumpulkan di satu file
 /// karena ukurannya kecil dan selalu dipakai bareng.
+library;
 
 class WeightLog {
   final String? id;

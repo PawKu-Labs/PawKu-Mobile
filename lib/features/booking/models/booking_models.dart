@@ -1,4 +1,5 @@
 /// Model untuk modul petshop & booking (FR-16 s.d. FR-22)
+library;
 
 class Petshop {
   final String id;

@@ -487,14 +487,15 @@ class _ManageAdminsTabState extends State<ManageAdminsTab> {
                               onChanged: isBlocked
                                   ? null
                                   : (v) async {
+                                      final messenger =
+                                          ScaffoldMessenger.of(context);
                                       try {
                                         await _service.toggleAdminActive(
                                             a['id'] as String, v);
                                         _load();
                                       } catch (e) {
                                         if (mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(SnackBar(
+                                          messenger.showSnackBar(SnackBar(
                                             content: Text('Gagal: $e'),
                                           ));
                                         }

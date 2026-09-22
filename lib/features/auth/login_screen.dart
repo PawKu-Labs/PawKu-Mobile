@@ -262,6 +262,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (value == null || value.isEmpty) {
                       return 'Password wajib diisi';
                     }
+                    if (value.length < 8) {
+                      return 'Password minimal 8 karakter';
+                    }
                     return null;
                   },
                 ),
@@ -381,7 +384,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           height: 20,
                         ),
                         const SizedBox(width: 10),
-                        const Text('Lanjutkan dengan Google'),
+                        const Flexible(
+                          child: Text(
+                            'Lanjutkan dengan Google',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ),
                       ],
                     ),
                   ),

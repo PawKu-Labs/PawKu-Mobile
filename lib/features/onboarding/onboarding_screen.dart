@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/auth/login_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -40,10 +41,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  void _goToLogin() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
+
   void _onNext() {
     if (_currentPage == _pages.length - 1) {
-      // TODO: ganti '/login' sesuai nama route login/auth kamu
-      Navigator.of(context).pushReplacementNamed('/login');
+      _goToLogin();
     } else {
       _controller.nextPage(
         duration: const Duration(milliseconds: 300),
@@ -123,8 +129,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               )
             else
               TextButton(
-                onPressed: () =>
-                    Navigator.of(context).pushReplacementNamed('/login'),
+                onPressed: _goToLogin,
                 child: const Text(
                   'Lewati',
                   style: TextStyle(color: Colors.grey),

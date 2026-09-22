@@ -419,7 +419,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 height: 20,
                               ),
                               const SizedBox(width: 10),
-                              const Text('Daftar dengan Google'),
+                              const Flexible(
+                                child: Text(
+                                  'Daftar dengan Google',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
                             ],
                           ),
                         ),

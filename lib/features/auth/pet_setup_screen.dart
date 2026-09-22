@@ -117,9 +117,7 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
         'name': _nameController.text.trim(),
         'breed': _selectedRas,
         'gender': _jenisKelamin,
-        'birth_date': _tanggalLahir != null
-            ? _tanggalLahir!.toIso8601String().split('T').first
-            : null,
+        'birth_date': _tanggalLahir?.toIso8601String().split('T').first,
         'weight': weight,
       });
 
@@ -278,7 +276,7 @@ class _PetSetupScreenState extends State<PetSetupScreen> {
                       const SizedBox(height: 8),
 
                       DropdownButtonFormField<String>(
-                        value: _selectedRas,
+                        initialValue: _selectedRas,
                         style: _fieldTextStyle,
                         icon: const Icon(
                           Icons.keyboard_arrow_down_rounded,

@@ -1,12 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pawku/features/auth/login_screen.dart';
+import 'package:pawku/features/auth/register_screen.dart';
 
 /// Widget test LoginScreen.
 /// Hanya menguji sisi UI/validasi. Tidak ada satu pun test yang memanggil
-/// Supabase, karena semua test berhenti di validasi form atau tidak menekan
-/// tombol submit dengan input valid.
+/// Supabase secara aktif (tidak ada test yang menekan tombol submit dengan
+/// input valid) -- tapi LoginScreen sekarang punya initState() yang pasang
+/// listener ke Supabase Auth (buat login Google), jadi Supabase SDK tetap
+/// harus di-initialize dulu (pakai kredensial dummy) supaya widget-nya bisa
+/// di-build di lingkungan test sama sekali.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+
+    await Supabase.initialize(
+      url: 'https://dummy.supabase.co',
+      publishableKey: 'dummy-anon-key',
+    );
+  });
+
   // Urutan TextFormField di LoginScreen: 0 = Email, 1 = Password
   final emailField = find.byType(TextFormField).at(0);
   final passwordField = find.byType(TextFormField).at(1);
@@ -73,7 +90,7 @@ void main() {
       await tester.tap(loginButton);
       await tester.pump();
 
-      expect(find.text('Password minimal 6 karakter'), findsOneWidget);
+      expect(find.text('Password minimal 8 karakter'), findsOneWidget);
       expect(find.text('Email wajib diisi'), findsNothing);
     });
 
@@ -102,15 +119,15 @@ void main() {
       await pumpLogin(tester);
 
       expect(isObscured(tester, passwordField), isTrue);
-      expect(find.byIcon(Icons.visibility_off), findsOneWidget);
+      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.visibility_off));
+      await tester.tap(find.byIcon(Icons.visibility_off_outlined));
       await tester.pump();
 
       expect(isObscured(tester, passwordField), isFalse);
-      expect(find.byIcon(Icons.visibility), findsOneWidget);
+      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
 
-      await tester.tap(find.byIcon(Icons.visibility));
+      await tester.tap(find.byIcon(Icons.visibility_outlined));
       await tester.pump();
 
       expect(isObscured(tester, passwordField), isTrue);
@@ -125,7 +142,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Register Stub'), findsOneWidget);
+      expect(find.byType(RegisterScreen), findsOneWidget);
     });
   });
 

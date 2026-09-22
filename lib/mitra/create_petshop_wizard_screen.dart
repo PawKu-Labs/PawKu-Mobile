@@ -670,16 +670,10 @@ class _StepDots extends StatelessWidget {
 
 class _HourInput {
   final int dayOfWeek;
-  bool isClosed;
-  bool is24h;
+  bool isClosed = false;
+  bool is24h = false;
   TimeOfDay? openTime;
   TimeOfDay? closeTime;
 
-  _HourInput({
-    required this.dayOfWeek,
-    this.isClosed = false,
-    this.is24h = false,
-    this.openTime,
-    this.closeTime,
-  });
+  _HourInput({required this.dayOfWeek});
 }

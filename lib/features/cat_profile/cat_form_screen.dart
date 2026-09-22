@@ -228,32 +228,32 @@ class _CatFormScreenState extends State<CatFormScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: RadioListTile<String>(
-                        title: const Text('Jantan'),
-                        value: 'jantan',
-                        groupValue: _gender,
-                        onChanged: (v) => setState(() => _gender = v!),
-                        contentPadding: EdgeInsets.zero,
+                RadioGroup<String>(
+                  groupValue: _gender,
+                  onChanged: (v) => setState(() => _gender = v!),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: RadioListTile<String>(
+                          title: const Text('Jantan'),
+                          value: 'jantan',
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: RadioListTile<String>(
-                        title: const Text('Betina'),
-                        value: 'betina',
-                        groupValue: _gender,
-                        onChanged: (v) => setState(() => _gender = v!),
-                        contentPadding: EdgeInsets.zero,
+                      Expanded(
+                        child: RadioListTile<String>(
+                          title: const Text('Betina'),
+                          value: 'betina',
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 SwitchListTile(
                   title: const Text('Sudah Steril'),
                   value: _isNeutered,
-                  activeColor: AppColors.primary,
+                  activeThumbColor: AppColors.primary,
                   onChanged: (v) => setState(() => _isNeutered = v),
                   contentPadding: EdgeInsets.zero,
                 ),

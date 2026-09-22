@@ -238,7 +238,11 @@ class _HomeTabState extends State<HomeTab> {
                   style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 10),
               if (data.lastBooking == null)
-                const _EmptyStateTile(text: 'Belum ada aktivitas booking')
+                _EmptyStateTile(
+                  text: 'Belum ada aktivitas booking',
+                  actionLabel: 'Cari Petshop',
+                  onAction: () => _go(const PetshopListScreen()),
+                )
               else
                 _LastBookingCard(
                   booking: data.lastBooking!,
