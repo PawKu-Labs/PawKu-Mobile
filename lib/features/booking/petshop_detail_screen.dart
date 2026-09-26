@@ -26,6 +26,11 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
     AppColors.pregnancy,
   ];
 
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -42,13 +47,17 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
     final services = await _service.getServices(widget.petshop.id);
     final rating = await _service.getPetshopRating(widget.petshop.id);
     final hours = await _service.getOperatingHours(widget.petshop.id);
+    final reviews = await _service.getPetshopReviews(widget.petshop.id);
     return _DetailData(
       services: services,
       avgRating: rating.avg,
       reviewCount: rating.count,
       hours: hours,
+      reviews: reviews,
     );
   }
+
+  String _formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
   String _normalizePhone(String raw) {
     var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
@@ -518,6 +527,115 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                     ),
                   );
                 }),
+
+              // ---- Ulasan Pelanggan (FR-22 sisi tampilan) ----
+              if (data.reviews.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    const Icon(Icons.reviews_rounded,
+                        size: 18, color: AppColors.primary),
+                    const SizedBox(width: 6),
+                    Text('Ulasan Pelanggan',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${data.reviews.length}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ...data.reviews.map((r) {
+                  return Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.warning.withValues(alpha: 0.06),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Row(
+                              children: List.generate(
+                                5,
+                                (i) => Icon(
+                                  i < r.rating
+                                      ? Icons.star_rounded
+                                      : Icons.star_border_rounded,
+                                  size: 16,
+                                  color: AppColors.warning,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (r.createdAt != null)
+                              Text(
+                                _formatDate(r.createdAt!),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(fontSize: 11.5),
+                              ),
+                          ],
+                        ),
+                        if (r.comment != null &&
+                            r.comment!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            r.comment!,
+                            style: const TextStyle(
+                                fontSize: 13.5, height: 1.4),
+                          ),
+                        ],
+                        if (r.catName != null || r.serviceName != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(Icons.pets_rounded,
+                                  size: 12, color: AppColors.textSecondary),
+                              const SizedBox(width: 4),
+                              Text(
+                                [
+                                  if (r.catName != null) r.catName,
+                                  if (r.serviceName != null) r.serviceName,
+                                ].join(' • '),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+              ],
             ],
           );
         },
@@ -531,10 +649,12 @@ class _DetailData {
   final double? avgRating;
   final int reviewCount;
   final List<OperatingHour> hours;
+  final List<PetshopReview> reviews;
   _DetailData({
     required this.services,
     this.avgRating,
     required this.reviewCount,
     required this.hours,
+    required this.reviews,
   });
 }

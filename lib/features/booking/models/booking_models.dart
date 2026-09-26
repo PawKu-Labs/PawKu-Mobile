@@ -267,6 +267,46 @@ class Booking {
   bool get canCancel => status == 'menunggu';
 }
 
+/// Ulasan sebuah petshop lengkap dengan info kucing & layanan --
+/// dipakai buat nampilin daftar ulasan di halaman detail petshop (FR-17).
+/// Beda dari [Review] yang dipakai pas ngirim ulasan baru (cuma butuh
+/// rating & comment, gak perlu info tambahan).
+class PetshopReview {
+  final String id;
+  final int rating;
+  final String? comment;
+  final DateTime? createdAt;
+  final String? catName;
+  final String? serviceName;
+
+  PetshopReview({
+    required this.id,
+    required this.rating,
+    this.comment,
+    this.createdAt,
+    this.catName,
+    this.serviceName,
+  });
+
+  factory PetshopReview.fromJoinedJson(Map<String, dynamic> json) {
+    final booking = json['bookings'] as Map<String, dynamic>?;
+    final cat = booking?['cats'] as Map<String, dynamic>?;
+    final slot = booking?['service_slots'] as Map<String, dynamic>?;
+    final service = slot?['petshop_services'] as Map<String, dynamic>?;
+
+    return PetshopReview(
+      id: json['id'] as String,
+      rating: json['rating'] as int,
+      comment: json['comment'] as String?,
+      createdAt: json['created_at'] != null
+          ? DateTime.parse(json['created_at'] as String)
+          : null,
+      catName: cat?['name'] as String?,
+      serviceName: service?['name'] as String?,
+    );
+  }
+}
+
 class Review {
   final String? id;
   final String bookingId;

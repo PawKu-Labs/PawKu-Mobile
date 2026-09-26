@@ -117,6 +117,24 @@ class MitraService {
         .toList();
   }
 
+  /// Timpa jam operasional lama dengan yang baru -- dipakai dari
+  /// EditOperatingHoursScreen supaya mitra bisa update kapan aja,
+  /// bukan cuma sekali pas wizard pendaftaran. Hapus-lalu-insert
+  /// dipilih daripada upsert per-row karena lebih sederhana dan
+  /// jumlah barisnya cuma 7 (satu per hari).
+  Future<void> upsertOperatingHours(
+      String petshopId, List<OperatingHour> hours) async {
+    await supabase
+        .from('petshop_operating_hours')
+        .delete()
+        .eq('petshop_id', petshopId);
+    if (hours.isNotEmpty) {
+      await supabase
+          .from('petshop_operating_hours')
+          .insert(hours.map((h) => h.toJson(petshopId)).toList());
+    }
+  }
+
   Future<void> updatePetshop(String id, Map<String, dynamic> fields) async {
     await supabase.from('petshops').update(fields).eq('id', id);
   }

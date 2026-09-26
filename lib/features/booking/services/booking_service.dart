@@ -55,6 +55,24 @@ class BookingService {
     return (avg: total / list.length, count: list.length);
   }
 
+  /// Daftar ulasan lengkap (bukan cuma rata-rata kayak getPetshopRating)
+  /// -- dipakai buat nampilin komentar & nama pengulas di halaman detail
+  /// petshop (FR-17), biar calon pelanggan bisa baca ulasan orang lain
+  /// sebelum booking. Pola join sama persis kayak getPetshopRating,
+  /// cuma nambah comment/created_at/nama kucing & layanan.
+  Future<List<PetshopReview>> getPetshopReviews(String petshopId) async {
+    final res = await supabase
+        .from('reviews')
+        .select('id, rating, comment, created_at, '
+            'bookings!inner(cats(name), service_slots!inner('
+            'petshop_services!inner(petshop_id, name)))')
+        .eq('bookings.service_slots.petshop_services.petshop_id', petshopId)
+        .order('created_at', ascending: false);
+    return (res as List)
+        .map((e) => PetshopReview.fromJoinedJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   // ---------- SLOT (FR-18) ----------
   /// Slot yang tanggalnya belum lewat, lengkap dengan jumlah booking aktif
   /// pada tiap slot supaya bisa ditandai penuh atau tidak.

@@ -112,7 +112,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
             left: 20,
             right: 20,
             top: 22,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom +
+                MediaQuery.of(ctx).padding.bottom +
+                28,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -196,7 +198,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                 onPressed: () => Navigator.pop(ctx, true),
                 child: const Text('Kirim Ulasan'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
                 child: const Text('Batal'),
