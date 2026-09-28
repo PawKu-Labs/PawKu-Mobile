@@ -84,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen>
           child: FadeTransition(
             opacity: _fadeAnim,
             child: Image.asset(
-              'assets/icon/Pawku.png',
+              'assets/icon/pawku-nobg.png',
               width: 130,
               height: 130,
             ),

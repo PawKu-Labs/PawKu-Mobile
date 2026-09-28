@@ -6,9 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF604E99);
-  static const Color primaryDark = Color(0xFF4A3C7A);
-  static const Color primarySoft = Color(0xFFEFEBF7); // background ikon/chip
+  static const Color primary = Color(0xFFF59E3D);
+  static const Color primaryDark = Color(0xFFD97E1E);
+  static const Color primarySoft = Color(0xFFFEF3E6); // background ikon/chip
   static const Color background = Color(0xFFF7F7FA); // abu sangat muda
   static const Color surface = Colors.white; // kartu selalu putih bersih
   static const Color textPrimary = Color(0xFF1A1A1A);
