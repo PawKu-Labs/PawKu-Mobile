@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pawku/core/supabase_client.dart';
@@ -16,6 +18,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _animController;
   late final Animation<double> _fadeAnim;
   late final Animation<double> _scaleAnim;
+  Timer? _navTimer;
 
   @override
   void initState() {
@@ -33,10 +36,7 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
 
-    _fadeAnim = CurvedAnimation(
-      parent: _animController,
-      curve: Curves.easeIn,
-    );
+    _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
 
     _scaleAnim = Tween<double>(begin: 0.82, end: 1.0).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeOutBack),
@@ -44,15 +44,17 @@ class _SplashScreenState extends State<SplashScreen>
 
     _animController.forward();
 
-    // Navigate setelah animasi selesai + sedikit jeda
-    Future.delayed(const Duration(milliseconds: 2000), _navigate);
+    // Navigate setelah animasi selesai + sedikit jeda.
+    // Pakai Timer (bukan Future.delayed) supaya bisa dibatalkan di dispose.
+    _navTimer = Timer(const Duration(milliseconds: 2000), _navigate);
   }
 
   void _navigate() {
     if (!mounted) return;
     final session = supabase.auth.currentSession;
-    final Widget destination =
-        session != null ? const AuthGate() : const LoginScreen();
+    final Widget destination = session != null
+        ? const AuthGate()
+        : const LoginScreen();
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
@@ -67,6 +69,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _navTimer?.cancel();
     _animController.dispose();
     super.dispose();
   }

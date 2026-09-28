@@ -41,6 +41,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(Image), findsOneWidget);
+
+      // Habiskan Future.delayed 2 detik + transisi (400ms) supaya tidak ada
+      // timer yang masih pending saat widget tree di-dispose.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
     });
 
     testWidgets(
@@ -48,10 +54,12 @@ void main() {
       (tester) async {
         await pumpSplash(tester);
 
-        // Tunggu animasi (900ms) + delay navigasi (2000ms) + durasi transisi (400ms)
-        await tester.pump(const Duration(milliseconds: 900));
+        // Timer navigasi 2000ms (dihitung dari initState, bukan setelah animasi)
         await tester.pump(const Duration(milliseconds: 2000));
-        await tester.pump(const Duration(milliseconds: 400));
+        // Transisi fade 400ms selesai
+        await tester.pump(const Duration(milliseconds: 500));
+        // 1 frame tambahan agar route lama (SplashScreen) dilepas dari tree
+        await tester.pump();
 
         expect(find.byType(LoginScreen), findsOneWidget);
         expect(find.byType(SplashScreen), findsNothing);
