@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
-import 'package:pawku/features/health_tracker/models/health_models.dart';
-import 'package:pawku/features/health_tracker/services/health_service.dart';
 
-/// FR-13: kalkulator kehamilan / perkiraan tanggal lahir (HPL)
+/// Kalkulator Kehamilan Kucing.
+/// Masukkan tanggal kawin, hasil langsung muncul:
+/// perkiraan lahir, paling awal, dan paling lambat.
 class PregnancyScreen extends StatefulWidget {
   final Cat cat;
   const PregnancyScreen({super.key, required this.cat});
@@ -14,452 +15,304 @@ class PregnancyScreen extends StatefulWidget {
 }
 
 class _PregnancyScreenState extends State<PregnancyScreen> {
-  final _service = HealthService();
-  late Future<List<PregnancyRecord>> _future;
+  static const _earliestDays = 58;
+  static const _likelyDays = 65;
+  static const _latestDays = 72;
 
   static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
 
+  DateTime? _matingDate;
+
+  DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+  DateTime _add(DateTime d, int days) => _day(d).add(Duration(days: days));
+  int _daysFromNow(DateTime d) =>
+      _day(d).difference(_day(DateTime.now())).inDays;
   String _fmt(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  void _load() {
-    setState(() {
-      _future = _service.getPregnancies(widget.cat.id!);
-    });
-  }
-
-  Future<void> _openAddSheet() async {
-    DateTime matingDate = DateTime.now();
-    final notesController = TextEditingController();
-
-    final saved = await showModalBottomSheet<bool>(
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final preview = PregnancyRecord(
-            catId: widget.cat.id!,
-            matingDate: matingDate,
-          );
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20,
-              right: 20,
-              top: 22,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+      initialDate: _matingDate ?? now,
+      firstDate: now.subtract(const Duration(days: 120)),
+      lastDate: now,
+      helpText: 'Tanggal kawin ${widget.cat.name}',
+    );
+    if (picked != null) setState(() => _matingDate = picked);
+  }
+
+  void _copy(String text) {
+    Clipboard.setData(ClipboardData(text: text));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Tanggal disalin')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mating = _matingDate;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Kalkulator Kehamilan')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        children: [
+          // Kartu kucing
+          Card(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: AppColors.pregnancySoft,
+                child: const Icon(Icons.pets, color: AppColors.pregnancy),
+              ),
+              title: Text(widget.cat.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: const Text('Hitung perkiraan tanggal lahir anak'),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          ),
+          const SizedBox(height: 16),
+
+          // Input tanggal kawin
+          Text('Tanggal kawin',
+              style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _pickDate,
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.divider),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      mating == null
+                          ? 'Pilih tanggal kawin'
+                          : _fmt(mating),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: mating == null
+                            ? AppColors.textSecondary
+                            : null,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.calendar_month_rounded,
+                      color: AppColors.pregnancy),
+                ],
+              ),
+            ),
+          ),
+
+          if (mating == null) ...[
+            const SizedBox(height: 24),
+            _infoBox(),
+          ] else ...[
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _matingDate = null),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Atur ulang'),
+              ),
+            ),
+            const SizedBox(height: 4),
+            ..._buildResult(mating),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildResult(DateTime mating) {
+    final earliest = _add(mating, _earliestDays);
+    final likely = _add(mating, _likelyDays);
+    final latest = _add(mating, _latestDays);
+
+    final daysPassed = _daysFromNow(mating).abs();
+    final week = (daysPassed ~/ 7) + 1;
+    final progress = (daysPassed / _likelyDays).clamp(0.0, 1.0);
+    final toLikely = _daysFromNow(likely);
+
+    String status;
+    Color statusColor;
+    if (toLikely > 0) {
+      status = '$toLikely hari lagi menuju perkiraan lahir';
+      statusColor = AppColors.pregnancy;
+    } else if (toLikely == 0) {
+      status = 'Hari ini perkiraan lahir. Pantau terus ya!';
+      statusColor = Colors.orange;
+    } else if (_daysFromNow(latest) >= 0) {
+      status = 'Sudah melewati perkiraan, masih dalam rentang normal';
+      statusColor = Colors.orange;
+    } else {
+      status = 'Sudah melewati batas terlambat. Periksakan ke dokter hewan';
+      statusColor = Colors.red;
+    }
+
+    return [
+      // Kartu utama
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: AppColors.pregnancy,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Kemungkinan besar tanggal lahir',
+                style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+            const SizedBox(height: 6),
+            Row(
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.dotInactive,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
+                Expanded(
+                  child: Text(_fmt(likely),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold)),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: const BoxDecoration(
-                        color: AppColors.pregnancySoft,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.child_care_rounded,
-                          color: AppColors.pregnancy, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Text('Catat Kehamilan',
-                        style: Theme.of(ctx).textTheme.headlineSmall),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () async {
-                    final p = await showDatePicker(
-                      context: ctx,
-                      initialDate: matingDate,
-                      firstDate: DateTime.now()
-                          .subtract(const Duration(days: 100)),
-                      lastDate: DateTime.now(),
-                    );
-                    if (p != null) setSheet(() => matingDate = p);
-                  },
-                  child: InputDecorator(
-                    decoration:
-                        const InputDecoration(labelText: 'Tanggal Kawin'),
-                    child: Text(_fmt(matingDate)),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.pregnancySoft,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    children: [
-                      Text('Perkiraan Lahir (HPL)',
-                          style: Theme.of(ctx).textTheme.bodyMedium),
-                      const SizedBox(height: 4),
-                      Text(
-                        _fmt(preview.estimatedDueDate),
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.pregnancy,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Rentang: ${_fmt(preview.dueDateEarliest)} - ${_fmt(preview.dueDateLatest)}',
-                        style: Theme.of(ctx).textTheme.bodyMedium,
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: notesController,
-                  maxLines: 2,
-                  decoration:
-                      const InputDecoration(labelText: 'Catatan (opsional)'),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.pregnancy),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('Simpan'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Batal'),
+                IconButton(
+                  onPressed: () => _copy(_fmt(likely)),
+                  icon: const Icon(Icons.copy_rounded,
+                      color: Colors.white, size: 20),
                 ),
               ],
             ),
-          );
-        },
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                backgroundColor: Colors.white24,
+                valueColor: const AlwaysStoppedAnimation(Colors.white),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Hari ke-$daysPassed • Minggu ke-$week',
+                style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+          ],
+        ),
       ),
-    );
+      const SizedBox(height: 12),
 
-    if (saved != true) return;
-    try {
-      await _service.addPregnancy(PregnancyRecord(
-        catId: widget.cat.id!,
-        matingDate: matingDate,
-        notes: notesController.text.trim().isEmpty
-            ? null
-            : notesController.text.trim(),
-      ));
-      _load();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
-      }
-    }
-  }
+      // Status
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: statusColor.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.info_outline_rounded, color: statusColor, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(status,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: statusColor)),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
 
-  @override
-  Widget build(BuildContext context) {
-    final isFemale = widget.cat.gender == 'betina';
+      _dateRow('Tanggal lahir paling awal', earliest, '58 hari'),
+      const SizedBox(height: 10),
+      _dateRow('Tanggal lahir paling lambat', latest, '72 hari'),
+      const SizedBox(height: 16),
 
-    return Scaffold(
-      appBar: AppBar(title: Text('Kehamilan ${widget.cat.name}')),
-      floatingActionButton: isFemale
-          ? FloatingActionButton.extended(
-              backgroundColor: AppColors.pregnancy,
-              onPressed: _openAddSheet,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Catat'),
-            )
-          : null,
-      body: !isFemale
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.info_outline,
-                        size: 56, color: AppColors.dotInactive),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Fitur ini hanya untuk kucing betina',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${widget.cat.name} terdaftar sebagai jantan. '
-                      'Ubah jenis kelamin di profil kalau ini keliru.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+      // Persiapan
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.lightbulb_outline_rounded,
+                  color: AppColors.pregnancy),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Siapkan kotak melahirkan di tempat tenang sebelum '
+                  '${_fmt(earliest)}, dan siapkan kontak dokter hewan.',
+                  style: const TextStyle(fontSize: 12.5, height: 1.4),
                 ),
               ),
-            )
-          : FutureBuilder<List<PregnancyRecord>>(
-              future: _future,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return Center(child: Text('Gagal memuat: ${snapshot.error}'));
-                }
-                final list = snapshot.data ?? [];
-                if (list.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 96,
-                            height: 96,
-                            decoration: const BoxDecoration(
-                              color: AppColors.pregnancySoft,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.child_care_rounded,
-                                size: 44, color: AppColors.pregnancy),
-                          ),
-                          const SizedBox(height: 20),
-                          Text('Belum ada catatan kehamilan',
-                              style:
-                                  Theme.of(context).textTheme.headlineSmall),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Masukkan tanggal kawin buat menghitung\nperkiraan tanggal lahir',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
 
-                return ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    ...list.asMap().entries.map((entry) {
-                      final p = entry.value;
-                      final isActive =
-                          p.daysRemaining >= -7 && p.daysPregnant >= 0;
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 14),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isActive
-                                          ? AppColors.success
-                                              .withValues(alpha: 0.12)
-                                          : AppColors.dotInactive
-                                              .withValues(alpha: 0.5),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      isActive ? 'Berjalan' : 'Selesai',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: isActive
-                                            ? AppColors.success
-                                            : AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline,
-                                        size: 20),
-                                    onPressed: () async {
-                                      final ok = await showDialog<bool>(
-                                        context: context,
-                                        builder: (ctx) => AlertDialog(
-                                          title: const Text('Hapus Catatan'),
-                                          content: const Text(
-                                              'Hapus catatan kehamilan ini?'),
-                                          actions: [
-                                            TextButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(ctx, false),
-                                                child: const Text('Batal')),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(ctx, true),
-                                              child: const Text('Hapus',
-                                                  style: TextStyle(
-                                                      color: Colors.red)),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (ok == true) {
-                                        await _service.deletePregnancy(p.id!);
-                                        _load();
-                                      }
-                                    },
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text('Perkiraan Lahir',
-                                  style:
-                                      Theme.of(context).textTheme.bodyMedium),
-                              Text(
-                                _fmt(p.estimatedDueDate),
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.pregnancy,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              if (isActive) ...[
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: LinearProgressIndicator(
-                                    value: p.progress,
-                                    minHeight: 8,
-                                    backgroundColor: AppColors.dotInactive,
-                                    valueColor:
-                                        const AlwaysStoppedAnimation<Color>(
-                                            AppColors.pregnancy),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text('Hari ke-${p.daysPregnant}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium),
-                                    Text(
-                                      p.daysRemaining >= 0
-                                          ? '${p.daysRemaining} hari lagi'
-                                          : 'Lewat ${-p.daysRemaining} hari',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              const Divider(),
-                              const SizedBox(height: 8),
-                              _InfoRow(
-                                  label: 'Tanggal kawin',
-                                  value: _fmt(p.matingDate)),
-                              _InfoRow(
-                                label: 'Rentang lahir',
-                                value:
-                                    '${_fmt(p.dueDateEarliest)} - ${_fmt(p.dueDateLatest)}',
-                              ),
-                              if (p.notes != null && p.notes!.isNotEmpty)
-                                _InfoRow(label: 'Catatan', value: p.notes!),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.pregnancySoft,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.info_outline,
-                              size: 18, color: AppColors.pregnancy),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Perkiraan pakai rata-rata masa kehamilan kucing '
-                              '63 hari (normal 61-67 hari). Tetap konsultasi '
-                              'ke dokter hewan ya.',
-                              style:
-                                  Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 80),
-                  ],
-                );
-              },
+      Text(
+        'Kehamilan kucing umumnya 63–65 hari, tapi bisa 58–72 hari. '
+        'Ini hanya perkiraan, bukan pengganti pemeriksaan dokter hewan.',
+        style: Theme.of(context).textTheme.bodySmall,
+        textAlign: TextAlign.center,
+      ),
+    ];
+  }
+
+  Widget _dateRow(String label, DateTime date, String note) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w500)),
+                Text('Hari ke-$note',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
+          ),
+          Text(_fmt(date),
+              style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.pregnancy)),
+        ],
+      ),
     );
   }
-}
 
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-  const _InfoRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 110,
-            child: Text(label,
-                style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          Expanded(
-            child: Text(value,
-                style: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w500)),
-          ),
-        ],
+  Widget _infoBox() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.pregnancySoft,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Text(
+        'Kehamilan pada kucing biasanya berlangsung 63–65 hari '
+        '(sekitar sembilan minggu), namun bisa paling cepat 58 hari dan '
+        'paling lama 72 hari.\n\n'
+        'Pilih tanggal kawin, lalu perkiraan tanggal lahir akan muncul otomatis.',
+        style: TextStyle(fontSize: 13, height: 1.45),
       ),
     );
   }
