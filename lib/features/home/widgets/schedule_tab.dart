@@ -9,6 +9,7 @@ import 'package:pawku/features/health_tracker/reminder_screen.dart';
 import 'package:pawku/features/health_tracker/vaccine_screen.dart';
 import 'package:pawku/features/health_tracker/weight_screen.dart';
 import 'package:pawku/features/health_tracker/pregnancy_screen.dart';
+import 'package:pawku/features/health_tracker/vaccine_calculator_screen.dart';
 
 /// Tab Jadwal — menampilkan semua pengingat aktif dari seluruh kucing
 /// milik user (tabel reminders), plus pintu masuk buat bikin jadwal baru.
@@ -94,8 +95,9 @@ class _ScheduleTabState extends State<ScheduleTab> {
     }
     final cat = await showCatPicker(context, cats);
     if (cat == null || !mounted) return;
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => builder(cat)));
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => builder(cat)));
     _load();
   }
 
@@ -161,11 +163,16 @@ class _ScheduleTabState extends State<ScheduleTab> {
             padding: const EdgeInsets.all(28),
             child: Column(
               children: [
-                const Icon(Icons.event_busy,
-                    size: 48, color: AppColors.dotInactive),
+                const Icon(
+                  Icons.event_busy,
+                  size: 48,
+                  color: AppColors.dotInactive,
+                ),
                 const SizedBox(height: 14),
-                Text('Belum ada jadwal aktif',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Belum ada jadwal aktif',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Buat jadwal makan, mandi, atau timbang\nlewat tab "Buat Jadwal"',
@@ -197,8 +204,9 @@ class _ScheduleTabState extends State<ScheduleTab> {
                 backgroundColor: catPhoto != null
                     ? AppColors.primarySoft
                     : typeColor.withValues(alpha: 0.15),
-                backgroundImage:
-                    catPhoto != null ? NetworkImage(catPhoto) : null,
+                backgroundImage: catPhoto != null
+                    ? NetworkImage(catPhoto)
+                    : null,
                 child: catPhoto == null
                     ? Icon(_iconFor(r.reminderType), color: typeColor)
                     : null,
@@ -208,14 +216,24 @@ class _ScheduleTabState extends State<ScheduleTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(r.timeLabel,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.bold)),
-                    Text(_labelFor(r.reminderType),
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w500)),
-                    Text(catName,
-                        style: Theme.of(context).textTheme.bodyMedium),
+                    Text(
+                      r.timeLabel,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      _labelFor(r.reminderType),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Text(
+                      catName,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                   ],
                 ),
               ),
@@ -229,8 +247,10 @@ class _ScheduleTabState extends State<ScheduleTab> {
 
   List<Widget> _buildBuatJadwal(List<Cat> cats) {
     return [
-      Text('Pilih jenis jadwal',
-          style: Theme.of(context).textTheme.headlineSmall),
+      Text(
+        'Pilih jenis jadwal',
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
       const SizedBox(height: 14),
       GridView.count(
         crossAxisCount: 2,
@@ -255,6 +275,14 @@ class _ScheduleTabState extends State<ScheduleTab> {
             onTap: () => _goWithCatPicker(cats, (c) => VaccineScreen(cat: c)),
           ),
           _ScheduleTypeCard(
+            icon: Icons.calculate_rounded,
+            color: AppColors.vaccine,
+            colorSoft: AppColors.vaccineSoft,
+            title: 'Kalkulator Vaksin',
+            onTap: () =>
+                _goWithCatPicker(cats, (c) => VaccineCalculatorScreen(cat: c)),
+          ),
+          _ScheduleTypeCard(
             icon: Icons.monitor_weight_rounded,
             color: AppColors.weightAccent,
             colorSoft: AppColors.weightAccentSoft,
@@ -266,8 +294,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
             color: AppColors.pregnancy,
             colorSoft: AppColors.pregnancySoft,
             title: 'Kalkulator Kehamilan',
-            onTap: () =>
-                _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
+            onTap: () => _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
           ),
         ],
       ),
@@ -353,7 +380,10 @@ class _ScheduleTypeCard extends StatelessWidget {
               Container(
                 width: 50,
                 height: 50,
-                decoration: BoxDecoration(color: colorSoft, shape: BoxShape.circle),
+                decoration: BoxDecoration(
+                  color: colorSoft,
+                  shape: BoxShape.circle,
+                ),
                 child: Icon(icon, color: color, size: 24),
               ),
               const SizedBox(height: 10),
@@ -363,7 +393,10 @@ class _ScheduleTypeCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                    fontWeight: FontWeight.bold, fontSize: 12.5, height: 1.2),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                  height: 1.2,
+                ),
               ),
             ],
           ),
