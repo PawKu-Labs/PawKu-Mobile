@@ -640,7 +640,7 @@ class _MitraReviewDetailScreenState extends State<MitraReviewDetailScreen> {
 
   Widget _buildChecklist(_Detail d) {
     final m = d.mitra;
-    final hasText = (String? s) => s != null && s.trim().isNotEmpty;
+    bool hasText(String? s) => s != null && s.trim().isNotEmpty;
     final hoursOk = d.hours.length == 7 &&
         d.hours.every((h) => h.validationError == null) &&
         !d.hours.every((h) => h.isClosed);

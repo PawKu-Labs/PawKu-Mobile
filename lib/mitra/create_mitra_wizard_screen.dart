@@ -88,7 +88,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
   LatLng? _pickedLocation;
-  int _mapKey = 0;
+  final int _mapKey = 0;
 
   // ----- Step 3 -----
   final List<_HourInput> _hours =
