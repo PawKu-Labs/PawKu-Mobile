@@ -231,9 +231,9 @@ class _PregnancyScreenState extends State<PregnancyScreen> {
       ),
       const SizedBox(height: 12),
 
-      _dateRow('Tanggal lahir paling awal', earliest, '58 hari'),
+      _dateRow('Tanggal lahir paling awal', earliest, '58'),
       const SizedBox(height: 10),
-      _dateRow('Tanggal lahir paling lambat', latest, '72 hari'),
+      _dateRow('Tanggal lahir paling lambat', latest, '72'),
       const SizedBox(height: 16),
 
       // Persiapan

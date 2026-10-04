@@ -4,6 +4,21 @@ import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
 import 'package:pawku/features/health_tracker/services/health_service.dart';
 
+const _bulan = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+];
+
+String _fmtDate(DateTime d) => '${d.day} ${_bulan[d.month - 1]} ${d.year}';
+
+/// 4.20 -> "4.2", 4.25 -> "4.25", 4.0 -> "4"
+String _kg(double v) {
+  var s = v.toStringAsFixed(2);
+  s = s.replaceFirst(RegExp(r'0+$'), '');
+  s = s.replaceFirst(RegExp(r'\.$'), '');
+  return s;
+}
+
 /// FR-07, FR-08, FR-09: input berat, grafik tren, status obesitas
 class WeightScreen extends StatefulWidget {
   final Cat cat;
@@ -35,80 +50,131 @@ class _WeightScreenState extends State<WeightScreen> {
     return _WeightData(logs: logs, obesity: obesity);
   }
 
-  Future<void> _openAddDialog() async {
+  // ---------------------------------------------------------------
+  // Tambah & hapus
+  // ---------------------------------------------------------------
+  Future<void> _openAddSheet() async {
     final controller = TextEditingController();
     DateTime selectedDate = DateTime.now();
 
-    final saved = await showDialog<bool>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: const BoxDecoration(
-                  color: AppColors.weightAccentSoft,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.monitor_weight_rounded,
-                    color: AppColors.weightAccent, size: 20),
-              ),
-              const SizedBox(width: 10),
-              const Text('Catat Berat Badan'),
-            ],
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            14,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom +
+                MediaQuery.of(ctx).padding.bottom +
+                16,
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: controller,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Berat (kg)',
-                  hintText: 'contoh: 4.2',
-                ),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: selectedDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) {
-                    setDialogState(() => selectedDate = picked);
-                  }
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Tanggal'),
-                  child: Text(
-                    '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}',
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: AppColors.weightAccentSoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.monitor_weight_rounded,
+                          color: AppColors.weightAccent, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Catat Berat Badan',
+                              style: Theme.of(ctx).textTheme.headlineSmall),
+                          Text('Untuk ${widget.cat.name}',
+                              style: Theme.of(ctx).textTheme.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  textAlign: TextAlign.center,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  style: const TextStyle(
+                      fontSize: 28, fontWeight: FontWeight.w800),
+                  decoration: InputDecoration(
+                    hintText: '0.0',
+                    suffixText: 'kg',
+                    filled: true,
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: AppColors.divider),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide(color: AppColors.divider),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                          color: AppColors.weightAccent, width: 1.6),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _FieldTile(
+                  icon: Icons.calendar_today_rounded,
+                  label: 'Tanggal',
+                  value: _fmtDate(selectedDate),
+                  color: AppColors.weightAccent,
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: selectedDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked != null) {
+                      setSheet(() => selectedDate = picked);
+                    }
+                  },
+                ),
+                const SizedBox(height: 22),
+                _SheetButtons(
+                  color: AppColors.weightAccent,
+                  saveLabel: 'Simpan',
+                  onCancel: () => Navigator.pop(ctx, false),
+                  onSave: () => Navigator.pop(ctx, true),
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                  foregroundColor: AppColors.weightAccent),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Simpan'),
-            ),
-          ],
         ),
       ),
     );
@@ -144,7 +210,7 @@ class _WeightScreenState extends State<WeightScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Catatan'),
-        content: Text('Hapus catatan ${log.weightKg} kg?'),
+        content: Text('Hapus catatan ${_kg(log.weightKg)} kg?'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -161,6 +227,9 @@ class _WeightScreenState extends State<WeightScreen> {
     _load();
   }
 
+  // ---------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------
   Color _statusColor(ObesityStatus s) {
     switch (s) {
       case ObesityStatus.normal:
@@ -174,15 +243,212 @@ class _WeightScreenState extends State<WeightScreen> {
     }
   }
 
+  Widget _card({
+    required Widget child,
+    EdgeInsets padding = const EdgeInsets.all(16),
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildStatusCard(ObesityResult ob) {
+    final color = _statusColor(ob.status);
+    return _card(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: AppColors.weightAccentSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.monitor_weight_rounded,
+                    color: AppColors.weightAccent, size: 24),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Berat saat ini',
+                        style: Theme.of(context).textTheme.bodyMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      ob.currentWeight != null ? '${ob.currentWeight} kg' : '-',
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.weightAccent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  ob.label,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(ob.message,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(height: 1.4)),
+          if (ob.minIdeal != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.weightAccentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.straighten_rounded,
+                      size: 16, color: AppColors.weightAccent),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Rentang ideal: ${ob.minIdeal} - ${ob.maxIdeal} kg',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.weightAccent,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLogTile(List<WeightLog> logs, int i) {
+    final log = logs[i];
+    final diff = i > 0 ? log.weightKg - logs[i - 1].weightKg : null;
+
+    Widget? diffChip;
+    if (diff != null) {
+      final same = diff.abs() < 0.005;
+      final text = same
+          ? 'Tetap'
+          : '${diff > 0 ? '+' : '-'}${_kg(diff.abs())} kg';
+      diffChip = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!same)
+              Icon(
+                diff > 0
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
+                size: 12,
+                color: AppColors.textSecondary,
+              ),
+            if (!same) const SizedBox(width: 2),
+            Text(
+              text,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: const BoxDecoration(
+              color: AppColors.weightAccentSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.monitor_weight_rounded,
+                color: AppColors.weightAccent, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${_kg(log.weightKg)} kg',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 2),
+                Text(_fmtDate(log.recordedAt),
+                    style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
+          ),
+          if (diffChip != null) diffChip,
+          IconButton(
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
+            color: AppColors.textSecondary,
+            onPressed: () => _delete(log),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: Text('Berat ${widget.cat.name}')),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.weightAccent,
-        onPressed: _openAddDialog,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Catat Berat'),
+      bottomNavigationBar: _BottomActionBar(
+        label: 'Catat Berat Badan',
+        icon: Icons.add_rounded,
+        color: AppColors.weightAccent,
+        onPressed: _openAddSheet,
       ),
       body: FutureBuilder<_WeightData>(
         future: _future,
@@ -194,144 +460,91 @@ class _WeightScreenState extends State<WeightScreen> {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));
           }
           final data = snapshot.data!;
-          final logs = data.logs;
+          final logs = [...data.logs]
+            ..sort((a, b) => a.recordedAt.compareTo(b.recordedAt));
           final ob = data.obesity;
 
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: [
-              // --- Kartu status obesitas (FR-07) ---
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: _statusColor(ob.status)
-                                  .withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              ob.label,
-                              style: TextStyle(
-                                color: _statusColor(ob.status),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          if (ob.currentWeight != null)
-                            Text(
-                              '${ob.currentWeight} kg',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.weightAccent,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(ob.message,
-                          style: Theme.of(context).textTheme.bodyMedium),
-                      if (ob.minIdeal != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Rentang ideal: ${ob.minIdeal} - ${ob.maxIdeal} kg',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
+              // --- Kartu status (FR-07) ---
+              _buildStatusCard(ob),
+              const SizedBox(height: 26),
 
               // --- Grafik tren (FR-09) ---
               Text('Tren Berat Badan',
                   style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 20, 20, 12),
-                  child: logs.length < 2
-                      ? SizedBox(
-                          height: 120,
-                          child: Center(
-                            child: Text(
-                              logs.isEmpty
-                                  ? 'Belum ada catatan berat'
-                                  : 'Butuh minimal 2 catatan buat lihat tren',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      : SizedBox(
-                          height: 180,
-                          child: CustomPaint(
-                            painter: _WeightChartPainter(
-                              logs: logs,
-                              minIdeal: ob.minIdeal,
-                              maxIdeal: ob.maxIdeal,
-                            ),
-                            child: const SizedBox.expand(),
+              const SizedBox(height: 4),
+              Text(
+                'Ketuk atau geser grafik untuk melihat angkanya',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              _card(
+                padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+                child: logs.isEmpty
+                    ? SizedBox(
+                        height: 150,
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.show_chart_rounded,
+                                  size: 40, color: AppColors.dotInactive),
+                              const SizedBox(height: 10),
+                              Text('Belum ada catatan berat',
+                                  style:
+                                      Theme.of(context).textTheme.bodyMedium),
+                            ],
                           ),
                         ),
-                ),
+                      )
+                    : _WeightChart(
+                        logs: logs,
+                        minIdeal: ob.minIdeal,
+                        maxIdeal: ob.maxIdeal,
+                      ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 26),
 
               // --- Riwayat ---
-              Text('Riwayat',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              if (logs.isEmpty)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Center(
-                      child: Text('Belum ada catatan',
-                          style: Theme.of(context).textTheme.bodyMedium),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Riwayat',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                  ),
+                  if (logs.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.weightAccentSoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${logs.length} catatan',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.weightAccent,
+                        ),
+                      ),
                     ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (logs.isEmpty)
+                _card(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(
+                    child: Text('Belum ada catatan',
+                        style: Theme.of(context).textTheme.bodyMedium),
                   ),
                 )
               else
-                ...logs.reversed.map((log) {
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: AppColors.weightAccentSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.monitor_weight_rounded,
-                            color: AppColors.weightAccent, size: 20),
-                      ),
-                      title: Text('${log.weightKg} kg',
-                          style:
-                              const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(
-                        '${log.recordedAt.day}/${log.recordedAt.month}/${log.recordedAt.year}',
-                      ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () => _delete(log),
-                      ),
-                    ),
-                  );
-                }),
-              const SizedBox(height: 80),
+                for (var i = logs.length - 1; i >= 0; i--)
+                  _buildLogTile(logs, i),
             ],
           );
         },
@@ -346,23 +559,291 @@ class _WeightData {
   _WeightData({required this.logs, required this.obesity});
 }
 
-/// Grafik garis sederhana, digambar manual pakai CustomPaint
-/// biar gak perlu nambah package chart dari luar.
-class _WeightChartPainter extends CustomPainter {
+// ===================================================================
+// Komponen bersama
+// ===================================================================
+
+/// Bar tombol bawah: aman dari tombol navigasi HP (SafeArea) dan diberi
+/// jarak supaya tidak menempel ke tepi layar.
+class _BottomActionBar extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _BottomActionBar({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: onPressed,
+              icon: Icon(icon, size: 22),
+              label: Text(
+                label,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tombol Batal + Simpan berdampingan di bottom sheet.
+class _SheetButtons extends StatelessWidget {
+  final Color color;
+  final String saveLabel;
+  final VoidCallback onCancel;
+  final VoidCallback onSave;
+
+  const _SheetButtons({
+    required this.color,
+    required this.saveLabel,
+    required this.onCancel,
+    required this.onSave,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 50,
+            child: OutlinedButton(
+              onPressed: onCancel,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+                side: BorderSide(color: AppColors.divider),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text('Batal',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          flex: 2,
+          child: SizedBox(
+            height: 50,
+            child: ElevatedButton(
+              onPressed: onSave,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: color,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: Text(saveLabel,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 15)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Kotak pilihan (tanggal dll.) yang bisa diketuk.
+class _FieldTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _FieldTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.divider),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(width: 12),
+              Text(label,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: AppColors.textPrimary)),
+              const Spacer(),
+              Text(value,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 14.5)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ===================================================================
+// Grafik interaktif
+// ===================================================================
+
+/// Grafik garis berat badan. Ketuk atau geser di grafik untuk
+/// memunculkan angka berat dan tanggal pada titik terdekat.
+class _WeightChart extends StatefulWidget {
   final List<WeightLog> logs;
   final double? minIdeal;
   final double? maxIdeal;
 
-  _WeightChartPainter({required this.logs, this.minIdeal, this.maxIdeal});
+  const _WeightChart({
+    required this.logs,
+    this.minIdeal,
+    this.maxIdeal,
+  });
+
+  @override
+  State<_WeightChart> createState() => _WeightChartState();
+}
+
+class _WeightChartState extends State<_WeightChart> {
+  int? _selected;
+
+  @override
+  void didUpdateWidget(covariant _WeightChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selected != null && _selected! >= widget.logs.length) {
+      _selected = null;
+    }
+  }
+
+  void _select(double dx, double width) {
+    final i = _WeightChartPainter.indexAt(dx, width, widget.logs.length);
+    if (i != _selected) setState(() => _selected = i);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _select(d.localPosition.dx, width),
+          onHorizontalDragStart: (d) => _select(d.localPosition.dx, width),
+          onHorizontalDragUpdate: (d) => _select(d.localPosition.dx, width),
+          child: SizedBox(
+            height: 230,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _WeightChartPainter(
+                logs: widget.logs,
+                minIdeal: widget.minIdeal,
+                maxIdeal: widget.maxIdeal,
+                selected: _selected,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WeightChartPainter extends CustomPainter {
+  final List<WeightLog> logs;
+  final double? minIdeal;
+  final double? maxIdeal;
+  final int? selected;
+
+  _WeightChartPainter({
+    required this.logs,
+    this.minIdeal,
+    this.maxIdeal,
+    this.selected,
+  });
+
+  static const leftPad = 38.0;
+  static const rightPad = 14.0;
+  static const topPad = 16.0;
+  static const bottomPad = 28.0;
+
+  /// Indeks titik terdekat dari posisi sentuh horizontal.
+  static int indexAt(double dx, double width, int n) {
+    if (n <= 1) return 0;
+    final chartW = width - leftPad - rightPad;
+    final double t = ((dx - leftPad) / chartW).clamp(0.0, 1.0).toDouble();
+    return (t * (n - 1)).round();
+  }
+
+  static TextPainter _text(String s, double size, Color c,
+      {FontWeight? weight}) {
+    return TextPainter(
+      text: TextSpan(
+        text: s,
+        style: TextStyle(fontSize: size, color: c, fontWeight: weight),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (logs.length < 2) return;
+    final n = logs.length;
+    if (n == 0) return;
 
-    const leftPad = 34.0;
-    const bottomPad = 22.0;
-    final chartW = size.width - leftPad;
-    final chartH = size.height - bottomPad;
+    final chartW = size.width - leftPad - rightPad;
+    final chartH = size.height - topPad - bottomPad;
+    final bottomY = topPad + chartH;
 
     final weights = logs.map((e) => e.weightKg).toList();
     double minY = weights.reduce((a, b) => a < b ? a : b);
@@ -370,21 +851,27 @@ class _WeightChartPainter extends CustomPainter {
     if (minIdeal != null && minIdeal! < minY) minY = minIdeal!;
     if (maxIdeal != null && maxIdeal! > maxY) maxY = maxIdeal!;
     final range = (maxY - minY).abs() < 0.1 ? 1.0 : (maxY - minY);
-    minY -= range * 0.15;
-    maxY += range * 0.15;
+    minY -= range * 0.2;
+    maxY += range * 0.2;
 
     double yPos(double v) =>
-        chartH - ((v - minY) / (maxY - minY)) * chartH;
-    double xPos(int i) => leftPad + (i / (logs.length - 1)) * chartW;
+        topPad + chartH - ((v - minY) / (maxY - minY)) * chartH;
+    double xPos(int i) =>
+        n == 1 ? leftPad + chartW / 2 : leftPad + (i / (n - 1)) * chartW;
 
     // Area rentang ideal
     if (minIdeal != null && maxIdeal != null) {
-      final bandPaint = Paint()
-        ..color = AppColors.weightAccent.withValues(alpha: 0.10);
-      canvas.drawRect(
-        Rect.fromLTRB(leftPad, yPos(maxIdeal!), size.width, yPos(minIdeal!)),
-        bandPaint,
+      final top = yPos(maxIdeal!);
+      final bottom = yPos(minIdeal!);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(leftPad, top, leftPad + chartW, bottom),
+          const Radius.circular(6),
+        ),
+        Paint()..color = AppColors.weightAccent.withValues(alpha: 0.10),
       );
+      final label = _text('ideal', 9, AppColors.weightAccent);
+      label.paint(canvas, Offset(leftPad + 6, top + 3));
     }
 
     // Garis bantu horizontal + label sumbu Y
@@ -394,71 +881,151 @@ class _WeightChartPainter extends CustomPainter {
     for (int i = 0; i <= 3; i++) {
       final v = minY + (maxY - minY) * (i / 3);
       final y = yPos(v);
-      canvas.drawLine(Offset(leftPad, y), Offset(size.width, y), gridPaint);
-      final tp = TextPainter(
-        text: TextSpan(
-          text: v.toStringAsFixed(1),
-          style: const TextStyle(
-              fontSize: 9, color: AppColors.textSecondary),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(0, y - 5));
+      canvas.drawLine(Offset(leftPad, y), Offset(leftPad + chartW, y), gridPaint);
+      final tp = _text(v.toStringAsFixed(1), 9.5, AppColors.textSecondary);
+      tp.paint(canvas, Offset(leftPad - 6 - tp.width, y - tp.height / 2));
     }
 
-    // Garis tren
-    final path = Path();
-    for (int i = 0; i < logs.length; i++) {
-      final p = Offset(xPos(i), yPos(logs[i].weightKg));
-      if (i == 0) {
-        path.moveTo(p.dx, p.dy);
-      } else {
-        path.lineTo(p.dx, p.dy);
+    // Garis tren + area gradien
+    if (n >= 2) {
+      final line = Path();
+      for (int i = 0; i < n; i++) {
+        final p = Offset(xPos(i), yPos(logs[i].weightKg));
+        if (i == 0) {
+          line.moveTo(p.dx, p.dy);
+        } else {
+          line.lineTo(p.dx, p.dy);
+        }
       }
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = AppColors.weightAccent
-        ..strokeWidth = 2.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
-    );
 
-    // Titik data
-    for (int i = 0; i < logs.length; i++) {
-      final p = Offset(xPos(i), yPos(logs[i].weightKg));
-      canvas.drawCircle(p, 4, Paint()..color = Colors.white);
-      canvas.drawCircle(
-        p,
-        4,
+      final area = Path.from(line)
+        ..lineTo(xPos(n - 1), bottomY)
+        ..lineTo(xPos(0), bottomY)
+        ..close();
+      canvas.drawPath(
+        area,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.weightAccent.withValues(alpha: 0.22),
+              AppColors.weightAccent.withValues(alpha: 0.0),
+            ],
+          ).createShader(Rect.fromLTWH(0, topPad, size.width, chartH)),
+      );
+
+      canvas.drawPath(
+        line,
         Paint()
           ..color = AppColors.weightAccent
-          ..strokeWidth = 2
+          ..strokeWidth = 2.8
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    final sel = (selected != null && selected! < n) ? selected : null;
+
+    // Garis penunjuk titik terpilih
+    if (sel != null) {
+      final p = Offset(xPos(sel), yPos(logs[sel].weightKg));
+      canvas.drawLine(
+        Offset(p.dx, p.dy),
+        Offset(p.dx, bottomY),
+        Paint()
+          ..color = AppColors.weightAccent.withValues(alpha: 0.35)
+          ..strokeWidth = 1.5,
+      );
+    }
+
+    // Titik data
+    for (int i = 0; i < n; i++) {
+      if (i == sel) continue;
+      final p = Offset(xPos(i), yPos(logs[i].weightKg));
+      canvas.drawCircle(p, 4.5, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        p,
+        4.5,
+        Paint()
+          ..color = AppColors.weightAccent
+          ..strokeWidth = 2.5
           ..style = PaintingStyle.stroke,
       );
     }
 
-    // Label tanggal pertama & terakhir
-    void drawDateLabel(int i, {required bool alignRight}) {
+    // Label tanggal sumbu X (maksimal 4)
+    final count = n < 4 ? n : 4;
+    final indices = <int>{
+      for (var k = 0; k < count; k++)
+        count == 1 ? 0 : ((k * (n - 1)) / (count - 1)).round(),
+    };
+    for (final i in indices) {
       final d = logs[i].recordedAt;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${d.day}/${d.month}',
-          style: const TextStyle(
-              fontSize: 9, color: AppColors.textSecondary),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final x = alignRight ? size.width - tp.width : leftPad;
-      tp.paint(canvas, Offset(x, chartH + 6));
+      final tp = _text('${d.day}/${d.month}', 9.5, AppColors.textSecondary);
+      double x = xPos(i) - tp.width / 2;
+      if (x < 0) x = 0;
+      if (x + tp.width > size.width) x = size.width - tp.width;
+      tp.paint(canvas, Offset(x, bottomY + 9));
     }
 
-    drawDateLabel(0, alignRight: false);
-    drawDateLabel(logs.length - 1, alignRight: true);
+    // Titik terpilih + tooltip angka
+    if (sel != null) {
+      final log = logs[sel];
+      final p = Offset(xPos(sel), yPos(log.weightKg));
+
+      canvas.drawCircle(
+          p, 11, Paint()..color = AppColors.weightAccent.withValues(alpha: 0.18));
+      canvas.drawCircle(p, 7, Paint()..color = Colors.white);
+      canvas.drawCircle(p, 5, Paint()..color = AppColors.weightAccent);
+
+      final t1 = _text('${_kg(log.weightKg)} kg', 13, Colors.white,
+          weight: FontWeight.w800);
+      final t2 = _text(_fmtDate(log.recordedAt), 10, Colors.white70);
+      final w = (t1.width > t2.width ? t1.width : t2.width) + 24;
+      final h = t1.height + t2.height + 14;
+
+      double left = p.dx - w / 2;
+      if (left < 0) left = 0;
+      if (left + w > size.width) left = size.width - w;
+
+      final above = p.dy - h - 18 >= 0;
+      final top = above ? p.dy - h - 18 : p.dy + 18;
+
+      final bubblePaint = Paint()..color = AppColors.textPrimary;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, w, h),
+          const Radius.circular(10),
+        ),
+        bubblePaint,
+      );
+
+      final cx = p.dx.clamp(left + 12, left + w - 12).toDouble();
+      final caret = Path();
+      if (above) {
+        caret.moveTo(cx - 6, top + h);
+        caret.lineTo(cx + 6, top + h);
+        caret.lineTo(cx, top + h + 6);
+      } else {
+        caret.moveTo(cx - 6, top);
+        caret.lineTo(cx + 6, top);
+        caret.lineTo(cx, top - 6);
+      }
+      caret.close();
+      canvas.drawPath(caret, bubblePaint);
+
+      t1.paint(canvas, Offset(left + (w - t1.width) / 2, top + 6));
+      t2.paint(
+          canvas, Offset(left + (w - t2.width) / 2, top + 6 + t1.height + 2));
+    }
   }
 
   @override
   bool shouldRepaint(covariant _WeightChartPainter old) =>
-      old.logs != logs;
+      old.logs != logs ||
+      old.selected != selected ||
+      old.minIdeal != minIdeal ||
+      old.maxIdeal != maxIdeal;
 }
