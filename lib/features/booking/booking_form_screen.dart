@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 
-/// FR-18, FR-19, FR-20: pilih slot, tambah catatan, dapat nomor antrian
+/// FR-18, FR-19, FR-20: pilih jadwal, tambah catatan, dapat nomor antrian
 class BookingFormScreen extends StatefulWidget {
   final Petshop petshop;
   final PetshopService service;
@@ -54,6 +55,16 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     return _FormData(cats: cats, slots: slots);
   }
 
+  String _dateLabel(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  /// Pesan error yang ramah: untuk error dari database (mis. kuota penuh,
+  /// jadwal ditutup) tampilkan pesannya saja, bukan teks mentah
+  /// "PostgrestException(message: ...)".
+  String _friendlyError(Object e) {
+    if (e is PostgrestException) return e.message;
+    return e.toString().replaceFirst('Exception: ', '');
+  }
+
   Future<void> _submit() async {
     if (_selectedCat == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -63,34 +74,44 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     }
     if (_selectedSlot == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih slot waktu dulu ya')),
+        const SnackBar(content: Text('Pilih jadwal dulu ya')),
       );
       return;
     }
 
+    final slot = _selectedSlot!;
     setState(() => _isSubmitting = true);
     try {
       final booking = await _bookingService.createBooking(
-        slotId: _selectedSlot!.id,
+        slotId: slot.id,
         catId: _selectedCat!.id!,
         notes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
       );
       if (!mounted) return;
-      await _showSuccessDialog(booking.queueNumber);
+      await _showSuccessDialog(booking.queueNumber, slot);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Booking gagal: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Booking gagal: ${_friendlyError(e)}'),
+            duration: const Duration(seconds: 6),
+          ),
+        );
+        // Jadwal bisa saja baru penuh/ditutup -> muat ulang daftar jadwal
+        setState(() {
+          _selectedSlot = null;
+          _future = _fetch();
+        });
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  Future<void> _showSuccessDialog(int? queueNumber) async {
+  Future<void> _showSuccessDialog(int? queueNumber, ServiceSlot slot) async {
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -156,6 +177,24 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             Text(
               '${widget.service.name} di ${widget.petshop.name}',
               style: Theme.of(ctx).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_dateLabel(slot.date)} • ${slot.rangeLabel}',
+              style: Theme.of(ctx)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Datang di rentang jam tersebut. Menunggu dikonfirmasi oleh petshop.',
+              style: Theme.of(ctx)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: AppColors.warning, fontSize: 11.5),
               textAlign: TextAlign.center,
             ),
           ],
@@ -226,7 +265,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             );
           }
 
-          // Kelompokkan slot per tanggal
+          // Kelompokkan jadwal per tanggal
           final grouped = <String, List<ServiceSlot>>{};
           for (final s in data.slots) {
             final key = '${s.date.year}-${s.date.month}-${s.date.day}';
@@ -436,7 +475,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
               _SectionTitle(
                   icon: Icons.event_available_rounded,
-                  label: 'Pilih Slot Waktu'),
+                  label: 'Pilih Jadwal'),
               const SizedBox(height: 10),
               if (data.slots.isEmpty)
                 Container(
@@ -461,19 +500,24 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Belum ada slot tersedia',
+                        'Belum ada jadwal tersedia',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Petshop belum membuka jadwal untuk\nlayanan ini',
+                        'Petshop belum membuka jadwal untuk layanan ini,\natau jadwal hari ini sudah ditutup.',
                         style: Theme.of(context).textTheme.bodyMedium,
                         textAlign: TextAlign.center,
                       ),
                     ],
                   ),
                 )
-              else
+              else ...[
+                Text(
+                  'Datang di rentang jam yang dipilih. Urutan dilayani mengikuti nomor antrian.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
                 ...grouped.entries.map((entry) {
                   final first = entry.value.first.date;
                   return Column(
@@ -489,7 +533,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '${first.day} ${_months[first.month - 1]} ${first.year}',
+                            _dateLabel(first),
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 12.5,
@@ -503,8 +547,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                         runSpacing: 8,
                         children: entry.value.map((slot) {
                           final selected = _selectedSlot?.id == slot.id;
+                          final disabled = slot.isFull;
                           return GestureDetector(
-                            onTap: slot.isFull
+                            onTap: disabled
                                 ? null
                                 : () => setState(() => _selectedSlot = slot),
                             child: AnimatedContainer(
@@ -512,7 +557,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 10),
                               decoration: BoxDecoration(
-                                color: slot.isFull
+                                color: disabled
                                     ? AppColors.dotInactive
                                         .withValues(alpha: 0.3)
                                     : selected
@@ -540,11 +585,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    slot.timeLabel,
+                                    slot.rangeLabel,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
-                                      color: slot.isFull
+                                      color: disabled
                                           ? AppColors.textSecondary
                                           : selected
                                               ? Colors.white
@@ -554,10 +599,12 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                                   Text(
                                     slot.isFull
                                         ? 'Penuh'
-                                        : 'sisa ${slot.remaining}',
+                                        : slot.isRunning
+                                            ? 'Sedang buka • sisa ${slot.remaining}'
+                                            : 'sisa ${slot.remaining}',
                                     style: TextStyle(
                                       fontSize: 9.5,
-                                      color: slot.isFull
+                                      color: disabled
                                           ? AppColors.textSecondary
                                           : selected
                                               ? Colors.white70
@@ -574,6 +621,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                     ],
                   );
                 }),
+              ],
               const SizedBox(height: 8),
 
               _SectionTitle(

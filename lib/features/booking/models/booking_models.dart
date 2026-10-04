@@ -3,12 +3,19 @@ library;
 
 class Petshop {
   final String id;
+  final String? ownerId;
   final String name;
+
+  /// PAW_SHOP / PAW_HEALTH / PAW_HOTEL / PAW_GROOMING (kolom mitras.mitra_type)
+  final String mitraType;
   final String? phoneNumber;
   final String? address;
   final double? latitude;
   final double? longitude;
   final String? description;
+
+  /// Aturan & informasi layanan yang ditulis Mitra (kolom mitras.rules_text)
+  final String? rulesText;
   final String? photoUrl;
   final String? logoUrl;
   final List<String> galleryPhotoUrls;
@@ -18,12 +25,15 @@ class Petshop {
 
   Petshop({
     required this.id,
+    this.ownerId,
     required this.name,
+    this.mitraType = 'PAW_SHOP',
     this.phoneNumber,
     this.address,
     this.latitude,
     this.longitude,
     this.description,
+    this.rulesText,
     this.photoUrl,
     this.logoUrl,
     this.galleryPhotoUrls = const [],
@@ -34,12 +44,15 @@ class Petshop {
 
   factory Petshop.fromJson(Map<String, dynamic> json) => Petshop(
         id: json['id'] as String,
+        ownerId: json['owner_id'] as String?,
         name: json['name'] as String,
+        mitraType: json['mitra_type'] as String? ?? 'PAW_SHOP',
         phoneNumber: json['phone_number'] as String?,
         address: json['address'] as String?,
         latitude: (json['latitude'] as num?)?.toDouble(),
         longitude: (json['longitude'] as num?)?.toDouble(),
         description: json['description'] as String?,
+        rulesText: json['rules_text'] as String?,
         photoUrl: json['photo_url'] as String?,
         logoUrl: json['logo_url'] as String?,
         galleryPhotoUrls: json['gallery_photo_urls'] != null
@@ -55,7 +68,7 @@ class Petshop {
 }
 
 class OperatingHour {
-  final int dayOfWeek; // 0=Senin .. 6=Minggu
+  final int dayOfWeek; // 0 = Senin ... 6 = Minggu
   final bool isClosed;
   final bool is24h;
   final String? openTime; // "HH:mm:ss"
@@ -82,6 +95,32 @@ class OperatingHour {
     return '${openTime!.substring(0, 5)} - ${closeTime!.substring(0, 5)}';
   }
 
+  /// Pesan error kalau hari ini belum valid, null kalau sudah benar.
+  /// Aturan sama dengan constraint database mitra_hours_valid.
+  String? get validationError {
+    if (isClosed || is24h) return null;
+    if (openTime == null || closeTime == null) {
+      return 'Jam buka dan jam tutup hari $dayName wajib diisi';
+    }
+    // "HH:mm:ss" berpadding nol, jadi aman dibandingkan sebagai string.
+    if (closeTime!.compareTo(openTime!) <= 0) {
+      return 'Jam tutup hari $dayName harus setelah jam buka';
+    }
+    return null;
+  }
+
+  /// Validasi satu minggu penuh. Null = valid.
+  static String? validateWeek(List<OperatingHour> hours) {
+    for (final h in hours) {
+      final e = h.validationError;
+      if (e != null) return e;
+    }
+    if (hours.isNotEmpty && hours.every((h) => h.isClosed)) {
+      return 'Minimal satu hari harus buka';
+    }
+    return null;
+  }
+
   factory OperatingHour.fromJson(Map<String, dynamic> json) => OperatingHour(
         dayOfWeek: json['day_of_week'] as int,
         isClosed: json['is_closed'] as bool? ?? false,
@@ -90,8 +129,9 @@ class OperatingHour {
         closeTime: json['close_time'] as String?,
       );
 
-  Map<String, dynamic> toJson(String petshopId) => {
-        'petshop_id': petshopId,
+  /// Menulis ke tabel mitra_operating_hours (kolom mitra_id).
+  Map<String, dynamic> toJson(String mitraId) => {
+        'mitra_id': mitraId,
         'day_of_week': dayOfWeek,
         'is_closed': isClosed,
         'is_24h': is24h,
@@ -102,11 +142,18 @@ class OperatingHour {
 
 class PetshopService {
   final String id;
+
+  /// id Mitra pemilik layanan (kolom mitra_services.mitra_id). Nama field
+  /// dipertahankan `petshopId` supaya kode lama tidak ikut berubah.
   final String petshopId;
   final String name;
   final double price;
   final int? durationMinutes;
   final bool isActive;
+
+  /// Kapasitas layanan (kolom mitra_services.capacity), mis. jumlah kamar
+  /// untuk PAW_HOTEL. Null = tidak dibatasi di level layanan.
+  final int? capacity;
 
   PetshopService({
     required this.id,
@@ -115,15 +162,17 @@ class PetshopService {
     required this.price,
     this.durationMinutes,
     this.isActive = true,
+    this.capacity,
   });
 
   factory PetshopService.fromJson(Map<String, dynamic> json) => PetshopService(
         id: json['id'] as String,
-        petshopId: json['petshop_id'] as String,
+        petshopId: (json['mitra_id'] ?? json['petshop_id']) as String,
         name: json['name'] as String,
-        price: (json['price'] as num).toDouble(),
+        price: ((json['price'] as num?) ?? 0).toDouble(),
         durationMinutes: json['duration_minutes'] as int?,
         isActive: json['is_active'] as bool? ?? true,
+        capacity: json['capacity'] as int?,
       );
 
   String get priceLabel {
@@ -137,12 +186,16 @@ class PetshopService {
   }
 }
 
+/// Satu jadwal layanan: tanggal + rentang jam (mulai - selesai) + kuota.
+/// Contoh: 2 Okt, 13:30 - 17:30, kuota 4. Pemilik kucing bisa memesan
+/// selama jadwal belum lewat jam selesai dan kuota belum penuh.
 class ServiceSlot {
   final String id;
   final String serviceId;
   final DateTime date;
   final String startTime; // "HH:mm:ss"
-  final int maxCapacity;
+  final String endTime; // "HH:mm:ss"
+  final int maxCapacity; // kuota total pelanggan di rentang jam ini
   final int bookedCount; // dihitung dari tabel bookings, bukan kolom tersimpan
 
   ServiceSlot({
@@ -150,6 +203,7 @@ class ServiceSlot {
     required this.serviceId,
     required this.date,
     required this.startTime,
+    required this.endTime,
     this.maxCapacity = 1,
     this.bookedCount = 0,
   });
@@ -161,15 +215,48 @@ class ServiceSlot {
         serviceId: json['service_id'] as String,
         date: DateTime.parse(json['date'] as String),
         startTime: json['start_time'] as String,
+        endTime: (json['end_time'] ?? json['start_time']) as String,
         maxCapacity: json['max_capacity'] as int? ?? 1,
         bookedCount: bookedCount,
       );
 
-  String get timeLabel =>
-      startTime.length >= 5 ? startTime.substring(0, 5) : startTime;
+  static String _hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+
+  String get timeLabel => _hm(startTime);
+  String get endTimeLabel => _hm(endTime);
+
+  /// "13:30 – 17:30"
+  String get rangeLabel => '$timeLabel – $endTimeLabel';
 
   bool get isFull => bookedCount >= maxCapacity;
   int get remaining => (maxCapacity - bookedCount).clamp(0, maxCapacity);
+
+  // ---------- Waktu (semua dalam WIB, sama dengan acuan database) ----------
+
+  /// "Jam dinding" WIB sekarang, disimpan dalam DateTime berjenis UTC
+  /// supaya bisa dibandingkan langsung dengan waktu jadwal di bawah.
+  static DateTime get nowWib =>
+      DateTime.now().toUtc().add(const Duration(hours: 7));
+
+  static DateTime _at(DateTime date, String t) {
+    final p = t.split(':');
+    final h = int.parse(p[0]);
+    final m = int.parse(p[1]);
+    final s = p.length > 2 ? int.parse(p[2].split('.').first) : 0;
+    return DateTime.utc(date.year, date.month, date.day, h, m, s);
+  }
+
+  DateTime get startDateTimeWib => _at(date, startTime);
+  DateTime get endDateTimeWib => _at(date, endTime);
+
+  /// Jam selesai sudah lewat: jadwal ditutup, tidak bisa dipesan lagi.
+  bool get isClosed => !nowWib.isBefore(endDateTimeWib);
+
+  /// Jadwal sedang berjalan (sudah lewat jam mulai, belum jam selesai).
+  bool get isRunning {
+    final n = nowWib;
+    return !n.isBefore(startDateTimeWib) && n.isBefore(endDateTimeWib);
+  }
 }
 
 class Booking {
@@ -178,7 +265,8 @@ class Booking {
   final String catId;
   final String ownerId;
   final int? queueNumber;
-  final String status; // menunggu / dilayani / selesai / dibatalkan
+  /// menunggu / dikonfirmasi / dilayani / selesai / dibatalkan / ditolak / kedaluwarsa
+  final String status;
   final String? notes;
   final DateTime? createdAt;
 
@@ -186,10 +274,16 @@ class Booking {
   final String? catName;
   final String? catPhotoUrl;
   final String? serviceName;
+  final double? servicePrice;
   final String? petshopName;
   final DateTime? slotDate;
   final String? slotTime;
+  final String? slotEndTime;
   final bool hasReview;
+
+  /// Waktu check-in / check-out (dipakai alur PAW_HOTEL).
+  final DateTime? checkInAt;
+  final DateTime? checkOutAt;
 
   Booking({
     this.id,
@@ -203,10 +297,14 @@ class Booking {
     this.catName,
     this.catPhotoUrl,
     this.serviceName,
+    this.servicePrice,
     this.petshopName,
     this.slotDate,
     this.slotTime,
+    this.slotEndTime,
     this.hasReview = false,
+    this.checkInAt,
+    this.checkOutAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -216,18 +314,23 @@ class Booking {
         'notes': notes,
       };
 
-  /// Parsing hasil query bersarang:
-  /// bookings -> service_slots -> petshop_services -> petshops
+  /// Parsing hasil query bersarang. Mendukung dua bentuk:
+  /// - baru : bookings -> mitra_services / mitras / service_slots (langsung)
+  /// - lama : bookings -> service_slots -> petshop_services -> petshops
   factory Booking.fromJoinedJson(Map<String, dynamic> json) {
     final cat = json['cats'] as Map<String, dynamic>?;
     final slot = json['service_slots'] as Map<String, dynamic>?;
-    final service = slot?['petshop_services'] as Map<String, dynamic>?;
-    final shop = service?['petshops'] as Map<String, dynamic>?;
+    final service = (json['mitra_services'] ??
+        slot?['mitra_services'] ??
+        slot?['petshop_services']) as Map<String, dynamic>?;
+    final shop = (json['mitras'] ??
+        service?['mitras'] ??
+        service?['petshops']) as Map<String, dynamic>?;
     final reviews = json['reviews'];
 
     return Booking(
       id: json['id'] as String?,
-      slotId: json['slot_id'] as String,
+      slotId: (json['slot_id'] as String?) ?? '',
       catId: json['cat_id'] as String,
       ownerId: json['owner_id'] as String,
       queueNumber: json['queue_number'] as int?,
@@ -239,38 +342,71 @@ class Booking {
       catName: cat?['name'] as String?,
       catPhotoUrl: cat?['photo_url'] as String?,
       serviceName: service?['name'] as String?,
+      servicePrice: (service?['price'] as num?)?.toDouble(),
       petshopName: shop?['name'] as String?,
       slotDate: slot?['date'] != null
           ? DateTime.parse(slot!['date'] as String)
           : null,
       slotTime: slot?['start_time'] as String?,
+      slotEndTime: slot?['end_time'] as String?,
       hasReview: reviews is List ? reviews.isNotEmpty : reviews != null,
+      checkInAt: json['check_in_at'] != null
+          ? DateTime.tryParse(json['check_in_at'] as String)
+          : null,
+      checkOutAt: json['check_out_at'] != null
+          ? DateTime.tryParse(json['check_out_at'] as String)
+          : null,
     );
+  }
+
+  /// "13:30 – 17:30" (atau cuma "13:30" kalau jam selesai tidak ada).
+  String? get slotRangeLabel {
+    if (slotTime == null) return null;
+    String hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+    final start = hm(slotTime!);
+    if (slotEndTime == null) return start;
+    return '$start – ${hm(slotEndTime!)}';
   }
 
   String get statusLabel {
     switch (status) {
       case 'menunggu':
         return 'Menunggu';
+      case 'dikonfirmasi':
+        return 'Dikonfirmasi';
       case 'dilayani':
         return 'Sedang Dilayani';
       case 'selesai':
         return 'Selesai';
       case 'dibatalkan':
         return 'Dibatalkan';
+      case 'ditolak':
+        return 'Ditolak';
+      case 'kedaluwarsa':
+        return 'Kedaluwarsa';
       default:
         return status;
     }
   }
 
+  /// Status yang masih dianggap "berjalan" (belum final) -- dipakai buat
+  /// filter "Aktif" di sisi mitra & buat hitung posisi antrian.
+  bool get isOngoing =>
+      status == 'menunggu' || status == 'dikonfirmasi' || status == 'dilayani';
+
   bool get canReview => status == 'selesai' && !hasReview;
   bool get canCancel => status == 'menunggu';
 }
 
-/// Ulasan sebuah petshop lengkap dengan info kucing & layanan --
-/// dipakai buat nampilin daftar ulasan di halaman detail petshop (FR-17).
-/// Beda dari [Review] yang dipakai pas ngirim ulasan baru (cuma butuh
-/// rating & comment, gak perlu info tambahan).
+/// Ulasan sebuah petshop lengkap dengan info kucing, layanan, & nama
+/// pengulas -- dipakai buat nampilin daftar ulasan di halaman detail
+/// petshop (FR-17). Beda dari [Review] yang dipakai pas ngirim ulasan
+/// baru (cuma butuh rating & comment, gak perlu info tambahan).
+///
+/// Data diambil lewat RPC get_petshop_reviews (bukan select biasa),
+/// karena kalau lewat select nested join ke tabel bookings, RLS bikin
+/// hasilnya kosong buat orang yang bukan pemilik booking atau mitra
+/// toko -- padahal ulasan harusnya publik, kayak Google Maps.
 class PetshopReview {
   final String id;
   final int rating;
@@ -278,6 +414,7 @@ class PetshopReview {
   final DateTime? createdAt;
   final String? catName;
   final String? serviceName;
+  final String? reviewerName;
 
   PetshopReview({
     required this.id,
@@ -286,25 +423,20 @@ class PetshopReview {
     this.createdAt,
     this.catName,
     this.serviceName,
+    this.reviewerName,
   });
 
-  factory PetshopReview.fromJoinedJson(Map<String, dynamic> json) {
-    final booking = json['bookings'] as Map<String, dynamic>?;
-    final cat = booking?['cats'] as Map<String, dynamic>?;
-    final slot = booking?['service_slots'] as Map<String, dynamic>?;
-    final service = slot?['petshop_services'] as Map<String, dynamic>?;
-
-    return PetshopReview(
-      id: json['id'] as String,
-      rating: json['rating'] as int,
-      comment: json['comment'] as String?,
-      createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'] as String)
-          : null,
-      catName: cat?['name'] as String?,
-      serviceName: service?['name'] as String?,
-    );
-  }
+  factory PetshopReview.fromRow(Map<String, dynamic> json) => PetshopReview(
+        id: json['id'] as String,
+        rating: json['rating'] as int,
+        comment: json['comment'] as String?,
+        createdAt: json['created_at'] != null
+            ? DateTime.parse(json['created_at'] as String)
+            : null,
+        catName: json['cat_name'] as String?,
+        serviceName: json['service_name'] as String?,
+        reviewerName: json['reviewer_name'] as String?,
+      );
 }
 
 class Review {

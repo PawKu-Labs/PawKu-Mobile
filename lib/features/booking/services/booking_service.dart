@@ -43,45 +43,57 @@ class BookingService {
 
   /// Rata-rata rating sebuah petshop, dihitung on-the-fly dari tabel reviews
   /// (sengaja tidak disimpan sebagai kolom -- hindari data ganda).
+  ///
+  /// Lewat RPC get_petshop_rating (fungsi security definer), bukan select
+  /// biasa -- kalau select nested join ke tabel bookings, RLS bikin
+  /// hasilnya kosong buat orang yang bukan pemilik booking atau mitra
+  /// toko, padahal rating harusnya kelihatan buat siapa aja.
   Future<({double? avg, int count})> getPetshopRating(String petshopId) async {
     final res = await supabase
-        .from('reviews')
-        .select('rating, bookings!inner(service_slots!inner('
-            'petshop_services!inner(petshop_id)))')
-        .eq('bookings.service_slots.petshop_services.petshop_id', petshopId);
+        .rpc('get_petshop_rating', params: {'p_petshop_id': petshopId});
     final list = res as List;
     if (list.isEmpty) return (avg: null, count: 0);
-    final total = list.fold<int>(0, (sum, e) => sum + (e['rating'] as int));
-    return (avg: total / list.length, count: list.length);
+    final row = list.first as Map<String, dynamic>;
+    final avg = row['avg_rating'] as num?;
+    return (avg: avg?.toDouble(), count: row['review_count'] as int? ?? 0);
   }
 
   /// Daftar ulasan lengkap (bukan cuma rata-rata kayak getPetshopRating)
   /// -- dipakai buat nampilin komentar & nama pengulas di halaman detail
   /// petshop (FR-17), biar calon pelanggan bisa baca ulasan orang lain
-  /// sebelum booking. Pola join sama persis kayak getPetshopRating,
-  /// cuma nambah comment/created_at/nama kucing & layanan.
+  /// sebelum booking. Sama kayak getPetshopRating, lewat RPC biar publik
+  /// buat siapa aja, bukan cuma pemilik booking/mitra toko.
   Future<List<PetshopReview>> getPetshopReviews(String petshopId) async {
     final res = await supabase
-        .from('reviews')
-        .select('id, rating, comment, created_at, '
-            'bookings!inner(cats(name), service_slots!inner('
-            'petshop_services!inner(petshop_id, name)))')
-        .eq('bookings.service_slots.petshop_services.petshop_id', petshopId)
-        .order('created_at', ascending: false);
+        .rpc('get_petshop_reviews', params: {'p_petshop_id': petshopId});
     return (res as List)
-        .map((e) => PetshopReview.fromJoinedJson(e as Map<String, dynamic>))
+        .map((e) => PetshopReview.fromRow(e as Map<String, dynamic>))
         .toList();
   }
 
-  // ---------- SLOT (FR-18) ----------
-  /// Slot yang tanggalnya belum lewat, lengkap dengan jumlah booking aktif
-  /// pada tiap slot supaya bisa ditandai penuh atau tidak.
+  // ---------- JADWAL / SLOT (FR-18) ----------
+  /// Jadwal yang masih bisa dipesan: is_active = true dan belum lewat
+  /// jam selesai (jam WIB, sama dengan acuan trigger handle_booking_insert
+  /// di database). Jadwal yang SEDANG BERJALAN (sudah lewat jam mulai,
+  /// belum jam selesai) tetap tampil, karena pemilik kucing boleh memesan
+  /// selama jadwal masih terbuka. Pengecekan final tetap di database;
+  /// filter di sini cuma supaya user tidak melihat jadwal yang pasti
+  /// ditolak.
+  ///
+  /// Sisa kuota dihitung lewat RPC get_slot_availability (security
+  /// definer), BUKAN query manual ke tabel bookings kayak sebelumnya --
+  /// query manual itu kena RLS, jadi orang yang bukan pemilik booking
+  /// cuma lihat booking miliknya sendiri pas ngitung "sudah dibooking
+  /// berapa", hasilnya sisa kuota kelihatan lebih banyak dari yang
+  /// sebenarnya (bug "sisa 1 padahal udah penuh").
   Future<List<ServiceSlot>> getAvailableSlots(String serviceId) async {
-    final today = DateTime.now().toIso8601String().split('T').first;
+    final today = ServiceSlot.nowWib.toIso8601String().split('T').first;
+
     final res = await supabase
         .from('service_slots')
         .select()
         .eq('service_id', serviceId)
+        .eq('is_active', true)
         .gte('date', today)
         .order('date')
         .order('start_time');
@@ -89,20 +101,29 @@ class BookingService {
     final slots = <ServiceSlot>[];
     for (final row in (res as List)) {
       final map = row as Map<String, dynamic>;
-      final count = await supabase
-          .from('bookings')
-          .select('id')
-          .eq('slot_id', map['id'] as String)
-          .neq('status', 'dibatalkan')
-          .count();
-      slots.add(ServiceSlot.fromJson(map, bookedCount: count.count));
+
+      // Lewati jadwal yang sudah lewat jam selesai (belum perlu hitung
+      // ketersediaan, jadi hemat 1 panggilan RPC per jadwal).
+      if (ServiceSlot.fromJson(map).isClosed) continue;
+
+      final avail = await supabase.rpc('get_slot_availability',
+          params: {'p_slot_id': map['id'] as String});
+      final availList = avail as List;
+      final bookedCount = availList.isNotEmpty
+          ? (availList.first as Map<String, dynamic>)['booked_count']
+              as int? ??
+              0
+          : 0;
+      slots.add(ServiceSlot.fromJson(map, bookedCount: bookedCount));
     }
     return slots;
   }
 
   // ---------- BOOKING (FR-18 s.d. FR-21) ----------
-  /// Nomor antrian di-generate oleh trigger database, bukan di aplikasi,
-  /// supaya dua orang yang memesan bersamaan tidak dapat nomor kembar.
+  /// Nomor antrian & pengecekan kapasitas/jam sekarang sepenuhnya
+  /// ditangani 1 trigger terkunci di database (handle_booking_insert),
+  /// jadi dua orang yang memesan bersamaan tidak akan dapat nomor
+  /// kembar atau berdua lolos padahal slotnya cuma sisa 1.
   Future<Booking> createBooking({
     required String slotId,
     required String catId,
@@ -130,7 +151,7 @@ class BookingService {
     final res = await supabase
         .from('bookings')
         .select('*, cats(name, photo_url), reviews(id), '
-            'service_slots(date, start_time, '
+            'service_slots(date, start_time, end_time, '
             'petshop_services(name, petshops(name)))')
         .eq('owner_id', userId)
         .order('created_at', ascending: false);
@@ -144,10 +165,23 @@ class BookingService {
     return list.isEmpty ? null : list.first;
   }
 
+  /// Trigger guard_booking_update di database cuma ngizinin pemilik
+  /// kucing mengubah status menunggu -> dibatalkan (dijaga di sisi
+  /// database, bukan cuma di app ini).
   Future<void> cancelBooking(String bookingId) async {
     await supabase
         .from('bookings')
         .update({'status': 'dibatalkan'}).eq('id', bookingId);
+  }
+
+  /// Posisi antrian real-time (bukan nomor tiket yang tetap) -- dihitung
+  /// dari jumlah booking yang masih berjalan di slot yang sama dengan
+  /// nomor tiket lebih kecil atau sama. Cuma pemilik booking yang bisa
+  /// lihat posisi miliknya sendiri (dijaga di fungsi RPC-nya).
+  Future<int?> getQueuePosition(String bookingId) async {
+    final res = await supabase
+        .rpc('get_queue_position', params: {'p_booking_id': bookingId});
+    return res as int?;
   }
 
   // ---------- ULASAN (FR-22) ----------

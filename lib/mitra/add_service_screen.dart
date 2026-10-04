@@ -1,18 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
-/// Preset nama layanan yang paling umum dipakai petshop -- mitra
-/// tinggal pilih, atau pilih "Lainnya" buat isi nama sendiri.
-const _kPresetServices = [
-  'Vaksin',
-  'Grooming',
-  'Mandi',
-  'Potong Kuku',
-  'Konsultasi',
-  'Penitipan',
-  'Vitamin / Suplemen',
-];
 const _kManualValue = '__manual__';
 
 /// Halaman penuh buat nambah layanan baru (bukan popup/bottom sheet).
@@ -20,7 +10,15 @@ const _kManualValue = '__manual__';
 /// lewat time picker (dial) -- bukan ngetik angka menit manual.
 class AddServiceScreen extends StatefulWidget {
   final String petshopId;
-  const AddServiceScreen({super.key, required this.petshopId});
+
+  /// Jenis Mitra (mitras.mitra_type); menentukan preset nama layanan,
+  /// warna, dan apakah ada isian kapasitas (kamar hotel).
+  final String mitraType;
+  const AddServiceScreen({
+    super.key,
+    required this.petshopId,
+    this.mitraType = 'PAW_SHOP',
+  });
 
   @override
   State<AddServiceScreen> createState() => _AddServiceScreenState();
@@ -31,6 +29,9 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
   final _formKey = GlobalKey<FormState>();
   final _priceController = TextEditingController();
   final _manualNameController = TextEditingController();
+  final _capacityController = TextEditingController();
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.mitraType);
 
   String? _selectedPreset;
   int? _durationMinutes;
@@ -40,6 +41,7 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
   void dispose() {
     _priceController.dispose();
     _manualNameController.dispose();
+    _capacityController.dispose();
     super.dispose();
   }
 
@@ -84,6 +86,18 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
       return;
     }
 
+    int? capacity;
+    if (_info.usesCapacity && _capacityController.text.trim().isNotEmpty) {
+      capacity = int.tryParse(_capacityController.text.trim());
+      if (capacity == null || capacity <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('${_info.capacityLabel} harus angka lebih dari 0')),
+        );
+        return;
+      }
+    }
+
     setState(() => _isSaving = true);
     try {
       await _service.addService(
@@ -91,6 +105,7 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
         name: name,
         price: price,
         durationMinutes: _durationMinutes,
+        capacity: capacity,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -124,16 +139,15 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.petshopSoft,
+                        color: _info.soft,
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(Icons.add_business_rounded,
-                          color: AppColors.petshop),
+                      child: Icon(_info.icon, color: _info.color),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Layanan baru buat tokomu',
+                        _info.newServiceTitle,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
@@ -148,7 +162,7 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                   ),
                   hint: const Text('Pilih jenis layanan'),
                   items: [
-                    ..._kPresetServices.map(
+                    ..._info.presets.map(
                       (s) => DropdownMenuItem(value: s, child: Text(s)),
                     ),
                     const DropdownMenuItem(
@@ -165,10 +179,10 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                   TextFormField(
                     controller: _manualNameController,
                     autofocus: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Nama Layanan (manual)',
-                      hintText: 'Misal: Cukur Bulu Musiman',
-                      prefixIcon: Icon(Icons.edit_outlined),
+                      hintText: _info.manualHint,
+                      prefixIcon: const Icon(Icons.edit_outlined),
                     ),
                     validator: (v) => (isManual && (v == null || v.trim().isEmpty))
                         ? 'Nama wajib diisi'
@@ -187,6 +201,17 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                       ? 'Harga wajib diisi'
                       : null,
                 ),
+                if (_info.usesCapacity) ...[
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _capacityController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: '${_info.capacityLabel} (opsional)',
+                      prefixIcon: const Icon(Icons.meeting_room_outlined),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Text('Durasi Layanan (opsional)',
                     style: Theme.of(context)

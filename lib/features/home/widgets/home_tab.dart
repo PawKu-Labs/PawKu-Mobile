@@ -13,6 +13,9 @@ import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
+import 'package:pawku/mitra/services/mitra_service.dart';
+import 'package:pawku/mitra/petshop_gate.dart';
+import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
@@ -58,12 +61,21 @@ class _HomeTabState extends State<HomeTab> {
     final lastBooking = await _bookingService.getLatestBooking();
     final shops = await _bookingService.searchPetshops();
 
+    // Kartu ajakan jadi Mitra hanya untuk yang belum punya Mitra.
+    var hasMitra = false;
+    try {
+      hasMitra = (await MitraService().getMyMitras()).isNotEmpty;
+    } catch (_) {
+      // Gagal cek Mitra jangan sampai merusak Beranda.
+    }
+
     if (cats.isEmpty) {
       return _HomeData(
         username: username,
         cats: const [],
         lastBooking: lastBooking,
         petshops: shops,
+        hasMitra: hasMitra,
       );
     }
 
@@ -82,6 +94,7 @@ class _HomeTabState extends State<HomeTab> {
       latestWeight: latest,
       lastBooking: lastBooking,
       petshops: shops,
+      hasMitra: hasMitra,
     );
   }
 
@@ -233,6 +246,14 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ],
 
+              // Ajakan jadi Mitra -- hanya untuk pengguna yang belum punya Mitra.
+              // Mau dipindah ke bawah halaman? Pindahkan blok ini ke setelah
+              // bagian "Pet center terdekat".
+              if (!data.hasMitra) ...[
+                const SizedBox(height: 24),
+                MitraPromoCard(onTap: () => _go(const PetshopGate())),
+              ],
+
               const SizedBox(height: 24),
               Text('Aktivitas Terakhir',
                   style: Theme.of(context).textTheme.headlineSmall),
@@ -290,6 +311,7 @@ class _HomeData {
   final WeightLog? latestWeight;
   final Booking? lastBooking;
   final List<Petshop> petshops;
+  final bool hasMitra;
 
   _HomeData({
     required this.username,
@@ -299,6 +321,7 @@ class _HomeData {
     this.latestWeight,
     this.lastBooking,
     this.petshops = const [],
+    this.hasMitra = false,
   });
 }
 

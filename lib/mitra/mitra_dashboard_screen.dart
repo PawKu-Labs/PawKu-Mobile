@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -7,21 +8,28 @@ import 'package:pawku/mitra/widgets/mitra_bookings_tab.dart';
 import 'package:pawku/mitra/widgets/mitra_services_tab.dart';
 import 'package:pawku/mitra/widgets/mitra_profile_tab.dart';
 
-const double _kNavBarHeight = 58;
+const double _kNavBarHeight = 62;
 const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
 
-/// Shell dashboard mitra -- struktur sama kayak HomeScreen sisi
-/// Pemilik Kucing (nav mengambang), tapi isinya khusus pengelolaan toko.
+/// Shell dashboard mitra. Satu shell untuk semua jenis mitra
+/// (PAW_SHOP / PAW_HEALTH / PAW_HOTEL / PAW_GROOMING); isi tab menyesuaikan
+/// mitra yang sedang dikelola.
 ///
-/// Nyimpen data [Petshop] di state sendiri (bukan cuma diteruskan apa
-/// adanya dari widget.petshop) supaya begitu mitra pulang dari layar
-/// Edit Profil / Jam Operasional, data terbaru ditarik ulang dan
-/// semua tab langsung nampilin versi baru -- gak perlu keluar-masuk
-/// dashboard manual buat lihat perubahan.
+/// Data [Petshop] disimpan di state sendiri supaya begitu mitra pulang dari
+/// Edit Profil / Jam Operasional, semua tab langsung menampilkan versi baru.
+///
+/// [onSwitchMitra] opsional. Kalau diisi, muncul bar tipis di atas dengan
+/// nama mitra dan tombol "Ganti" -- dipakai nanti saat 1 akun punya banyak
+/// mitra. Kalau null, tampilan sama seperti sebelumnya (tanpa bar).
 class MitraDashboardScreen extends StatefulWidget {
   final Petshop petshop;
-  const MitraDashboardScreen({super.key, required this.petshop});
+  final VoidCallback? onSwitchMitra;
+  const MitraDashboardScreen({
+    super.key,
+    required this.petshop,
+    this.onSwitchMitra,
+  });
 
   @override
   State<MitraDashboardScreen> createState() => _MitraDashboardScreenState();
@@ -42,15 +50,19 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
 
   void _buildTabs() {
     _tabs = [
-      MitraHomeTab(petshop: _petshop),
+      MitraHomeTab(
+        petshop: _petshop,
+        onOpenBookings: () => _select(1),
+        onOpenServices: () => _select(2),
+      ),
       MitraBookingsTab(petshop: _petshop),
       MitraServicesTab(petshop: _petshop),
       MitraProfileTab(petshop: _petshop, onPetshopUpdated: _refreshPetshop),
     ];
   }
 
-  /// Dipanggil MitraProfileTab setelah balik dari layar Edit Profil
-  /// atau Jam Operasional dengan hasil sukses (true).
+  /// Dipanggil MitraProfileTab setelah balik dari Edit Profil atau
+  /// Jam Operasional dengan hasil sukses (true).
   Future<void> _refreshPetshop() async {
     try {
       final updated = await _service.getMyPetshop();
@@ -61,9 +73,14 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
         });
       }
     } catch (_) {
-      // Diam-diam gagal refresh gapapa -- data lama masih valid,
-      // tinggal buka-tutup tab lagi kalau mau lihat versi terbaru.
+      // Gagal refresh diam-diam tidak masalah -- data lama masih valid.
     }
+  }
+
+  void _select(int i) {
+    if (i == _currentIndex) return;
+    HapticFeedback.selectionClick();
+    setState(() => _currentIndex = i);
   }
 
   @override
@@ -82,16 +99,73 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
             bottom: false,
             child: Padding(
               padding: EdgeInsets.only(bottom: bottomClearance),
-              child: IndexedStack(index: _currentIndex, children: _tabs),
+              child: Column(
+                children: [
+                  if (widget.onSwitchMitra != null)
+                    _MitraContextBar(
+                      name: _petshop.name,
+                      onSwitch: widget.onSwitchMitra!,
+                    ),
+                  Expanded(
+                    child: IndexedStack(index: _currentIndex, children: _tabs),
+                  ),
+                ],
+              ),
             ),
           ),
           Positioned(
-            left: 24,
-            right: 24,
+            left: 20,
+            right: 20,
             bottom: bottomSafeInset + _kNavGapAboveSystemInset,
             child: _MitraFloatingNav(
               currentIndex: _currentIndex,
-              onSelect: (i) => setState(() => _currentIndex = i),
+              onSelect: _select,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MitraContextBar extends StatelessWidget {
+  final String name;
+  final VoidCallback onSwitch;
+  const _MitraContextBar({required this.name, required this.onSwitch});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 12, 0),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: AppColors.petshop,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: onSwitch,
+            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            label: const Text('Ganti'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: AppColors.petshop,
             ),
           ),
         ],
@@ -132,10 +206,11 @@ class _MitraFloatingNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: _kNavBarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.08),
@@ -147,13 +222,15 @@ class _MitraFloatingNav extends StatelessWidget {
       child: Row(
         children: List.generate(_items.length, (i) {
           final item = _items[i];
-          final selected = i == currentIndex;
           return Expanded(
+            // Item terpilih melebar sedikit dan menampilkan label di
+            // samping ikon; item lain cuma ikon.
+            flex: i == currentIndex ? 5 : 3,
             child: _NavItem(
               icon: item.icon,
               selectedIcon: item.selectedIcon,
               label: item.label,
-              selected: selected,
+              selected: i == currentIndex,
               onTap: () => onSelect(i),
             ),
           );
@@ -180,43 +257,49 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.petshop : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(
+        child: Center(
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            height: 44,
+            padding: EdgeInsets.symmetric(horizontal: selected ? 14 : 10),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.petshop : Colors.transparent,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
                   selected ? selectedIcon : icon,
-                  size: 21,
+                  size: 22,
                   color: selected ? Colors.white : AppColors.textSecondary,
                 ),
-              ),
-              const SizedBox(height: 3),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 220),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color:
-                      selected ? AppColors.petshop : AppColors.textSecondary,
-                ),
-                child: Text(label),
-              ),
-            ],
+                if (selected) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.clip,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

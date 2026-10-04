@@ -4,9 +4,11 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/booking_form_screen.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/widgets/location_map_picker.dart';
 
-/// FR-17: daftar layanan & harga sebuah petshop
+/// FR-17: detail Mitra -- foto, deskripsi, aturan, lokasi, jam operasional,
+/// daftar layanan & harga, dan ulasan pelanggan.
 class PetshopDetailScreen extends StatefulWidget {
   final Petshop petshop;
   const PetshopDetailScreen({super.key, required this.petshop});
@@ -19,17 +21,7 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   final _service = BookingService();
   late Future<_DetailData> _future;
 
-  static const _iconColors = [
-    AppColors.primary,
-    AppColors.success,
-    AppColors.warning,
-    AppColors.pregnancy,
-  ];
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-  ];
+  MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
   @override
   void initState() {
@@ -44,10 +36,14 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   }
 
   Future<_DetailData> _fetch() async {
-    final services = await _service.getServices(widget.petshop.id);
-    final rating = await _service.getPetshopRating(widget.petshop.id);
-    final hours = await _service.getOperatingHours(widget.petshop.id);
-    final reviews = await _service.getPetshopReviews(widget.petshop.id);
+    final id = widget.petshop.id;
+    // Empat query jalan bersamaan, bukan satu-satu.
+    final (services, rating, hours, reviews) = await (
+      _service.getServices(id),
+      _service.getPetshopRating(id),
+      _service.getOperatingHours(id),
+      _service.getPetshopReviews(id),
+    ).wait;
     return _DetailData(
       services: services,
       avgRating: rating.avg,
@@ -56,8 +52,6 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
       reviews: reviews,
     );
   }
-
-  String _formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
   String _normalizePhone(String raw) {
     var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
@@ -78,12 +72,54 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   void _call(String phone) => _launch(Uri.parse('tel:$phone'));
   void _whatsapp(String phone) =>
       _launch(Uri.parse('https://wa.me/${_normalizePhone(phone)}'));
+  void _route(double lat, double lng) => _launch(Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'));
+
+  void _openViewer(List<String> urls, int index) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.zero,
+        child: SizedBox.expand(
+          child: Stack(
+            children: [
+              PageView.builder(
+                controller: PageController(initialPage: index),
+                itemCount: urls.length,
+                itemBuilder: (_, i) => InteractiveViewer(
+                  child: Center(
+                    child: Image.network(
+                      urls[i],
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white54,
+                          size: 48),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: MediaQuery.of(ctx).padding.top + 8,
+                right: 12,
+                child: IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.surface,
-      appBar: AppBar(title: Text(widget.petshop.name)),
       body: FutureBuilder<_DetailData>(
         future: _future,
         builder: (context, snapshot) {
@@ -91,554 +127,1165 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(child: Text('Gagal memuat: ${snapshot.error}'));
+            return SafeArea(
+              child: Column(
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Gagal memuat: ${snapshot.error}',
+                                textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                                onPressed: _load,
+                                child: const Text('Coba lagi')),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
           }
-          final data = snapshot.data!;
-          final p = widget.petshop;
+          return _buildContent(context, snapshot.data!);
+        },
+      ),
+    );
+  }
 
-          // Pakai displayImageUrl (logo -> galeri -> photoUrl lama),
-          // bukan photoUrl langsung -- petshop dari wizard cuma ngisi
-          // logo/galeri, kolom photoUrl lama selalu kosong.
-          final headerImg = p.displayImageUrl;
-          // Kalau header udah pakai foto galeri pertama (karena gak ada
-          // logo), jangan diulang lagi di baris galeri di bawah.
-          final galleryToShow = p.logoUrl == null && p.galleryPhotoUrls.isNotEmpty
-              ? p.galleryPhotoUrls.skip(1).toList()
-              : p.galleryPhotoUrls;
+  Widget _buildContent(BuildContext context, _DetailData data) {
+    final p = widget.petshop;
+    final info = _info;
 
-          return ListView(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              20,
-              20,
-              20 + MediaQuery.of(context).padding.bottom,
-            ),
+    final headerImg = p.displayImageUrl;
+    // Kalau header sudah memakai foto galeri pertama (tidak ada logo),
+    // jangan diulang di baris galeri.
+    final galleryToShow = p.logoUrl == null && p.galleryPhotoUrls.isNotEmpty
+        ? p.galleryPhotoUrls.skip(1).toList()
+        : p.galleryPhotoUrls;
+    final viewerUrls = [if (headerImg != null) headerImg, ...galleryToShow];
+
+    final hasDesc = p.description != null && p.description!.trim().isNotEmpty;
+    final hasRules = p.rulesText != null && p.rulesText!.trim().isNotEmpty;
+    final hasCoords = p.latitude != null && p.longitude != null;
+    final today = _todayStatus(data.hours);
+
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        // ---------- HERO ----------
+        _Hero(
+          imageUrl: headerImg,
+          info: info,
+          avgRating: data.avgRating,
+          reviewCount: data.reviewCount,
+          onBack: () => Navigator.of(context).pop(),
+          onTapImage:
+              headerImg == null ? null : () => _openViewer(viewerUrls, 0),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 0, 20, 24 + MediaQuery.of(context).padding.bottom),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (headerImg != null)
-                Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Image.network(
-                        headerImg,
-                        height: 170,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
+              // ---------- NAMA + STATUS ----------
+              Text(p.name,
+                  style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _Pill(
+                    icon: info.icon,
+                    text: info.label,
+                    color: info.color,
+                  ),
+                  if (today != null)
+                    _Pill(
+                      icon: Icons.schedule_rounded,
+                      text: today.text,
+                      color: today.open ? AppColors.success : AppColors.danger,
                     ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        height: 70,
-                        decoration: BoxDecoration(
-                          borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(20)),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.0),
-                              Colors.black.withValues(alpha: 0.45),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (data.avgRating != null)
-                      Positioned(
-                        right: 12,
-                        top: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.15),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.star_rounded,
-                                  size: 16, color: AppColors.warning),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${data.avgRating!.toStringAsFixed(1)} (${data.reviewCount})',
-                                style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              if (headerImg != null) const SizedBox(height: 16),
+                  _Pill(
+                    icon: Icons.star_rounded,
+                    text: data.avgRating != null
+                        ? '${data.avgRating!.toStringAsFixed(1)} (${data.reviewCount})'
+                        : 'Belum ada ulasan',
+                    color: AppColors.warning,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-              // Galeri foto tambahan (selain yang udah dipajang di header)
+              // ---------- AKSI CEPAT ----------
+              Row(
+                children: [
+                  if (p.phoneNumber != null) ...[
+                    Expanded(
+                      child: _ActionButton(
+                        icon: Icons.call_rounded,
+                        label: 'Telepon',
+                        color: AppColors.primary,
+                        onTap: () => _call(p.phoneNumber!),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _ActionButton(
+                        icon: Icons.chat_rounded,
+                        label: 'WhatsApp',
+                        color: const Color(0xFF25D366),
+                        onTap: () => _whatsapp(p.phoneNumber!),
+                      ),
+                    ),
+                    if (hasCoords) const SizedBox(width: 10),
+                  ],
+                  if (hasCoords)
+                    Expanded(
+                      child: _ActionButton(
+                        icon: Icons.directions_rounded,
+                        label: 'Rute',
+                        color: info.color,
+                        onTap: () => _route(p.latitude!, p.longitude!),
+                      ),
+                    ),
+                ],
+              ),
+
+              // ---------- GALERI ----------
               if (galleryToShow.isNotEmpty) ...[
+                const SizedBox(height: 16),
                 SizedBox(
-                  height: 72,
+                  height: 76,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: galleryToShow.length,
                     separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, i) => ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.network(
-                        galleryToShow[i],
-                        width: 72,
-                        height: 72,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 72,
-                          height: 72,
-                          color: AppColors.dotInactive.withValues(alpha: 0.3),
-                          child: const Icon(Icons.broken_image_outlined,
-                              size: 18, color: AppColors.textSecondary),
+                    itemBuilder: (context, i) => GestureDetector(
+                      onTap: () => _openViewer(
+                          viewerUrls, headerImg != null ? i + 1 : i),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.network(
+                          galleryToShow[i],
+                          width: 76,
+                          height: 76,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 76,
+                            height: 76,
+                            color:
+                                AppColors.dotInactive.withValues(alpha: 0.3),
+                            child: const Icon(Icons.broken_image_outlined,
+                                size: 18, color: AppColors.textSecondary),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
               ],
 
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(p.name,
-                              style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold)),
-                        ),
-                        if (data.avgRating != null)
-                          Row(
-                            children: [
-                              const Icon(Icons.star_rounded,
-                                  size: 16, color: AppColors.warning),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${data.avgRating!.toStringAsFixed(1)} (${data.reviewCount})',
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          )
-                        else
-                          Text('Belum ada ulasan',
-                              style:
-                                  Theme.of(context).textTheme.bodyMedium),
-                      ],
-                    ),
-                    if (p.address != null) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySoft,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.location_on_rounded,
-                                size: 13, color: AppColors.primary),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(p.address!,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (p.description != null) ...[
-                      const SizedBox(height: 10),
-                      Text(p.description!,
-                          style: Theme.of(context).textTheme.bodyMedium),
-                    ],
-                    if (p.phoneNumber != null) ...[
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _call(p.phoneNumber!),
-                              icon: const Icon(Icons.call_rounded, size: 16),
-                              label: const Text('Telepon'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primary,
-                                side: const BorderSide(
-                                    color: AppColors.primary),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () => _whatsapp(p.phoneNumber!),
-                              icon: const Icon(Icons.chat_rounded, size: 16),
-                              label: const Text('WhatsApp'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF25D366),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
-
-              // ---- Lokasi (peta, buka rute Google Maps) ----
-              if (p.latitude != null && p.longitude != null) ...[
-                Row(
-                  children: [
-                    const Icon(Icons.map_rounded,
-                        size: 18, color: AppColors.primary),
-                    const SizedBox(width: 6),
-                    Text('Lokasi',
-                        style: Theme.of(context).textTheme.headlineSmall),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: LocationMapPicker(
-                    readOnly: true,
-                    height: 160,
-                    initialLat: p.latitude,
-                    initialLng: p.longitude,
-                  ),
-                ),
-                const SizedBox(height: 22),
-              ],
-
-              // ---- Jam Operasional ----
-              if (data.hours.isNotEmpty) ...[
-                Row(
-                  children: [
-                    const Icon(Icons.schedule_rounded,
-                        size: 18, color: AppColors.primary),
-                    const SizedBox(width: 6),
-                    Text('Jam Operasional',
-                        style: Theme.of(context).textTheme.headlineSmall),
-                  ],
-                ),
-                const SizedBox(height: 10),
+              // ---------- ATURAN & INFORMASI (pemberitahuan) ----------
+              if (hasRules) ...[
+                const SizedBox(height: 20),
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 6),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.warning.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    border: Border.all(
+                        color: AppColors.warning.withValues(alpha: 0.35)),
                   ),
                   child: Column(
-                    children: List.generate(data.hours.length, (i) {
-                      final h = data.hours[i];
-                      // weekday: 1=Senin .. 7=Minggu, dayOfWeek: 0=Senin..6=Minggu
-                      final isToday =
-                          h.dayOfWeek == DateTime.now().weekday - 1;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: i < data.hours.length - 1
-                            ? const BoxDecoration(
-                                border: Border(
-                                  bottom: BorderSide(
-                                      color: AppColors.divider, width: 0.6),
-                                ),
-                              )
-                            : null,
-                        child: Row(
-                          children: [
-                            Text(
-                              h.dayName,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.info_rounded,
+                              size: 18, color: AppColors.warning),
+                          const SizedBox(width: 8),
+                          const Text('Aturan & Informasi',
                               style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isToday
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
-                                color: isToday
-                                    ? AppColors.primary
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                            if (isToday) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text('Hari ini',
-                                    style: TextStyle(
-                                        fontSize: 9.5,
-                                        color: AppColors.primary,
-                                        fontWeight: FontWeight.w700)),
-                              ),
-                            ],
-                            const Spacer(),
-                            Text(
-                              h.label,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isToday
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: h.isClosed
-                                    ? AppColors.danger
-                                    : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
+                                  fontWeight: FontWeight.w800, fontSize: 14)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _ExpandableText(text: p.rulesText!.trim()),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 22),
               ],
 
-              Row(
-                children: [
-                  const Icon(Icons.local_offer_rounded,
-                      size: 18, color: AppColors.primary),
-                  const SizedBox(width: 6),
-                  Text('Layanan & Harga',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                ],
-              ),
+              // ---------- TENTANG ----------
+              if (hasDesc) ...[
+                const SizedBox(height: 20),
+                _SectionTitle(
+                    icon: Icons.storefront_rounded,
+                    color: info.color,
+                    text: 'Tentang'),
+                const SizedBox(height: 10),
+                _Card(child: _ExpandableText(text: p.description!.trim())),
+              ],
+
+              // ---------- LOKASI ----------
+              if (p.address != null || hasCoords) ...[
+                const SizedBox(height: 22),
+                _SectionTitle(
+                    icon: Icons.map_rounded,
+                    color: AppColors.primary,
+                    text: 'Lokasi'),
+                const SizedBox(height: 10),
+                if (p.address != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.location_on_rounded,
+                              size: 13, color: AppColors.primary),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(p.address!,
+                              style: Theme.of(context).textTheme.bodyMedium),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (hasCoords)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: LocationMapPicker(
+                      readOnly: true,
+                      height: 160,
+                      initialLat: p.latitude,
+                      initialLng: p.longitude,
+                    ),
+                  ),
+              ],
+
+              // ---------- JAM OPERASIONAL ----------
+              if (data.hours.isNotEmpty) ...[
+                const SizedBox(height: 22),
+                _HoursCard(hours: data.hours, today: today),
+              ],
+
+              // ---------- LAYANAN ----------
+              const SizedBox(height: 22),
+              _SectionTitle(
+                  icon: Icons.local_offer_rounded,
+                  color: AppColors.primary,
+                  text: 'Layanan & Harga'),
               const SizedBox(height: 10),
               if (data.services.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.dotInactive),
-                  ),
+                _Card(
                   child: Center(
                     child: Text(
-                      'Petshop ini belum menambahkan layanan',
+                      '${info.label} ini belum menambahkan layanan',
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
                   ),
                 )
               else
-                ...data.services.asMap().entries.map((entry) {
-                  final i = entry.key;
-                  final s = entry.value;
-                  final color = _iconColors[i % _iconColors.length];
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: color.withValues(alpha: 0.08),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.all(14),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                      leading: CircleAvatar(
-                        backgroundColor: color.withValues(alpha: 0.14),
-                        child: Icon(Icons.content_cut_rounded,
-                            size: 18, color: color),
-                      ),
-                      title: Text(s.name,
-                          style:
-                              const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text(
-                        s.durationMinutes != null
-                            ? '${s.priceLabel} • ${s.durationMinutes} menit'
-                            : s.priceLabel,
-                      ),
-                      trailing: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.chevron_right_rounded,
-                            color: color, size: 20),
-                      ),
+                ...data.services.map((s) => _ServiceTile(
+                      service: s,
+                      info: info,
                       onTap: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => BookingFormScreen(
-                              petshop: p,
-                              service: s,
-                            ),
+                            builder: (_) =>
+                                BookingFormScreen(petshop: p, service: s),
                           ),
                         );
                         _load();
                       },
-                    ),
-                  );
-                }),
+                    )),
 
-              // ---- Ulasan Pelanggan (FR-22 sisi tampilan) ----
+              // ---------- ULASAN ----------
               if (data.reviews.isNotEmpty) ...[
                 const SizedBox(height: 22),
-                Row(
+                _ReviewsSection(
+                  reviews: data.reviews,
+                  avgRating: data.avgRating,
+                  reviewCount: data.reviewCount,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// =====================================================================
+// Status buka/tutup hari ini
+// =====================================================================
+
+({String text, bool open})? _todayStatus(List<OperatingHour> hours) {
+  if (hours.isEmpty) return null;
+  final now = ServiceSlot.nowWib;
+  final idx = now.weekday - 1; // 0 = Senin
+  OperatingHour? h;
+  for (final x in hours) {
+    if (x.dayOfWeek == idx) h = x;
+  }
+  if (h == null) return null;
+  if (h.isClosed) return (text: 'Tutup hari ini', open: false);
+  if (h.is24h) return (text: 'Buka 24 jam', open: true);
+  if (h.openTime == null || h.closeTime == null) return null;
+
+  String two(int n) => n.toString().padLeft(2, '0');
+  final nowStr = '${two(now.hour)}:${two(now.minute)}:00';
+  final isOpen =
+      nowStr.compareTo(h.openTime!) >= 0 && nowStr.compareTo(h.closeTime!) < 0;
+  return isOpen
+      ? (text: 'Buka sampai ${h.closeTime!.substring(0, 5)}', open: true)
+      : (text: 'Tutup • buka ${h.openTime!.substring(0, 5)}', open: false);
+}
+
+// =====================================================================
+// Komponen
+// =====================================================================
+
+class _Hero extends StatelessWidget {
+  final String? imageUrl;
+  final MitraTypeInfo info;
+  final double? avgRating;
+  final int reviewCount;
+  final VoidCallback onBack;
+  final VoidCallback? onTapImage;
+
+  const _Hero({
+    required this.imageUrl,
+    required this.info,
+    required this.avgRating,
+    required this.reviewCount,
+    required this.onBack,
+    required this.onTapImage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    const height = 280.0;
+    const sheet = 28.0;
+
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: onTapImage,
+              child: imageUrl != null
+                  ? Image.network(
+                      imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _fallback(),
+                    )
+                  : _fallback(),
+            ),
+          ),
+          // Gradien atas (biar tombol kembali terbaca) dan bawah.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.35),
+                      Colors.black.withValues(alpha: 0.0),
+                      Colors.black.withValues(alpha: 0.0),
+                      Colors.black.withValues(alpha: 0.30),
+                    ],
+                    stops: const [0, 0.3, 0.65, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: top + 8,
+            left: 16,
+            child: Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              elevation: 2,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onBack,
+                child: const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: Icon(Icons.arrow_back_rounded, size: 22),
+                ),
+              ),
+            ),
+          ),
+          if (avgRating != null)
+            Positioned(
+              top: top + 12,
+              right: 16,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.reviews_rounded,
-                        size: 18, color: AppColors.primary),
-                    const SizedBox(width: 6),
-                    Text('Ulasan Pelanggan',
-                        style: Theme.of(context).textTheme.headlineSmall),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${data.reviews.length}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                    const Icon(Icons.star_rounded,
+                        size: 16, color: AppColors.warning),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${avgRating!.toStringAsFixed(1)} ($reviewCount)',
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          // Lembar putih melengkung di tepi bawah foto.
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Container(
+              height: sheet,
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                borderRadius:
+                    BorderRadius.vertical(top: Radius.circular(sheet)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fallback() => Container(
+        color: info.soft,
+        alignment: Alignment.center,
+        child: Icon(info.icon, size: 72, color: info.color),
+      );
+}
+
+class _Pill extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final Color color;
+  const _Pill({required this.icon, required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(text,
+              style: TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            children: [
+              Icon(icon, size: 20, color: color),
+              const SizedBox(height: 4),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+  const _SectionTitle(
+      {required this.icon, required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Text(text, style: Theme.of(context).textTheme.headlineSmall),
+      ],
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  final Widget child;
+  const _Card({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Teks panjang dipotong 4 baris dengan tombol Selengkapnya.
+class _ExpandableText extends StatefulWidget {
+  final String text;
+  const _ExpandableText({required this.text});
+
+  @override
+  State<_ExpandableText> createState() => _ExpandableTextState();
+}
+
+class _ExpandableTextState extends State<_ExpandableText> {
+  bool _expanded = false;
+  static const _threshold = 160;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = widget.text.length > _threshold;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: Text(
+            widget.text,
+            maxLines: (!long || _expanded) ? null : 4,
+            overflow: (!long || _expanded)
+                ? TextOverflow.visible
+                : TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, height: 1.45),
+          ),
+        ),
+        if (long)
+          GestureDetector(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                _expanded ? 'Lebih sedikit' : 'Selengkapnya',
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _HoursCard extends StatefulWidget {
+  final List<OperatingHour> hours;
+  final ({String text, bool open})? today;
+  const _HoursCard({required this.hours, required this.today});
+
+  @override
+  State<_HoursCard> createState() => _HoursCardState();
+}
+
+class _HoursCardState extends State<_HoursCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final todayIdx = ServiceSlot.nowWib.weekday - 1;
+    final hours = widget.hours;
+
+    Widget row(OperatingHour h, {required bool last}) {
+      final isToday = h.dayOfWeek == todayIdx;
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: last
+            ? null
+            : const BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: AppColors.divider, width: 0.6),
+                ),
+              ),
+        child: Row(
+          children: [
+            Text(
+              h.dayName,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
+                color: isToday ? AppColors.primary : AppColors.textPrimary,
+              ),
+            ),
+            if (isToday) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text('Hari ini',
+                    style: TextStyle(
+                        fontSize: 9.5,
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ],
+            const Spacer(),
+            Text(
+              h.label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                color:
+                    h.isClosed ? AppColors.danger : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final todayHour = hours.where((h) => h.dayOfWeek == todayIdx).toList();
+    final shown = _expanded || todayHour.isEmpty ? hours : todayHour;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle(
+            icon: Icons.schedule_rounded,
+            color: AppColors.primary,
+            text: 'Jam Operasional'),
+        const SizedBox(height: 10),
+        _Card(
+          child: Column(
+            children: [
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                alignment: Alignment.topCenter,
+                child: Column(
+                  children: [
+                    for (int i = 0; i < shown.length; i++)
+                      row(shown[i], last: i == shown.length - 1),
+                  ],
+                ),
+              ),
+              if (todayHour.isNotEmpty && hours.length > 1)
+                InkWell(
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _expanded ? 'Sembunyikan' : 'Lihat semua hari',
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        Icon(
+                          _expanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 18,
                           color: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ServiceTile extends StatelessWidget {
+  final PetshopService service;
+  final MitraTypeInfo info;
+  final VoidCallback onTap;
+  const _ServiceTile(
+      {required this.service, required this.info, required this.onTap});
+
+  IconData _icon() {
+    final n = service.name.toLowerCase();
+    if (n.contains('hotel') || n.contains('inap') || n.contains('titip')) {
+      return Icons.hotel_rounded;
+    }
+    if (n.contains('vaksin')) return Icons.vaccines_rounded;
+    if (n.contains('konsul') || n.contains('periksa')) {
+      return Icons.medical_services_rounded;
+    }
+    if (n.contains('mandi') || n.contains('grooming') || n.contains('cukur')) {
+      return Icons.bathtub_rounded;
+    }
+    return info.icon;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = info.color;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(14),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.14),
+          child: Icon(_icon(), size: 18, color: color),
+        ),
+        title: Text(service.name,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(
+          service.durationMinutes != null
+              ? '${service.priceLabel} • ${service.durationMinutes} menit'
+              : service.priceLabel,
+        ),
+        trailing: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(Icons.chevron_right_rounded, color: color, size: 20),
+        ),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+// =====================================================================
+// Ulasan: ringkasan, sortir, 4 teratas + dropdown sisanya
+// =====================================================================
+
+enum _ReviewSort { newest, oldest, nameAz }
+
+class _ReviewsSection extends StatefulWidget {
+  final List<PetshopReview> reviews;
+  final double? avgRating;
+  final int reviewCount;
+  const _ReviewsSection({
+    required this.reviews,
+    required this.avgRating,
+    required this.reviewCount,
+  });
+
+  @override
+  State<_ReviewsSection> createState() => _ReviewsSectionState();
+}
+
+class _ReviewsSectionState extends State<_ReviewsSection> {
+  static const _previewCount = 4;
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+
+  _ReviewSort _sort = _ReviewSort.newest;
+  bool _expanded = false;
+
+  String _formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  String _name(PetshopReview r) => r.reviewerName ?? 'Pengguna Pawku';
+
+  List<PetshopReview> get _sorted {
+    final list = [...widget.reviews];
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    switch (_sort) {
+      case _ReviewSort.newest:
+        list.sort((a, b) =>
+            (b.createdAt ?? epoch).compareTo(a.createdAt ?? epoch));
+      case _ReviewSort.oldest:
+        list.sort((a, b) =>
+            (a.createdAt ?? epoch).compareTo(b.createdAt ?? epoch));
+      case _ReviewSort.nameAz:
+        list.sort((a, b) =>
+            _name(a).toLowerCase().compareTo(_name(b).toLowerCase()));
+    }
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _sorted;
+    final top = all.take(_previewCount).toList();
+    final rest = all.skip(_previewCount).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.reviews_rounded,
+                size: 18, color: AppColors.primary),
+            const SizedBox(width: 6),
+            Text('Ulasan Pelanggan',
+                style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${widget.reviews.length}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _RatingSummary(
+          avg: widget.avgRating,
+          count: widget.reviewCount,
+          reviews: widget.reviews,
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _sortChip('Terbaru', _ReviewSort.newest),
+            _sortChip('Terlama', _ReviewSort.oldest),
+            _sortChip('Nama A–Z', _ReviewSort.nameAz),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...top.map(_reviewCard),
+        if (rest.isNotEmpty) ...[
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+            alignment: Alignment.topCenter,
+            child: _expanded
+                ? Column(children: rest.map(_reviewCard).toList())
+                : const SizedBox(width: double.infinity),
+          ),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              icon: AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(Icons.keyboard_arrow_down_rounded),
+              ),
+              label: Text(_expanded
+                  ? 'Tampilkan lebih sedikit'
+                  : 'Lihat ${rest.length} ulasan lainnya'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _sortChip(String label, _ReviewSort value) {
+    final selected = _sort == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: selected ? Colors.white : AppColors.textSecondary,
+      ),
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.white,
+      side: BorderSide(
+        color: selected ? AppColors.primary : AppColors.dotInactive,
+      ),
+      onSelected: (_) => setState(() => _sort = value),
+    );
+  }
+
+  Widget _reviewCard(PetshopReview r) {
+    final name = _name(r);
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    final hasComment = r.comment != null && r.comment!.trim().isNotEmpty;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.warning.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: AppColors.primarySoft,
+                child: Text(initial,
+                    style: const TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14)),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: List.generate(
+                        5,
+                        (i) => Icon(
+                          i < r.rating
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 15,
+                          color: AppColors.warning,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                ...data.reviews.map((r) {
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.warning.withValues(alpha: 0.06),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Row(
-                              children: List.generate(
-                                5,
-                                (i) => Icon(
-                                  i < r.rating
-                                      ? Icons.star_rounded
-                                      : Icons.star_border_rounded,
-                                  size: 16,
-                                  color: AppColors.warning,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            if (r.createdAt != null)
-                              Text(
-                                _formatDate(r.createdAt!),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(fontSize: 11.5),
-                              ),
-                          ],
-                        ),
-                        if (r.comment != null &&
-                            r.comment!.trim().isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            r.comment!,
-                            style: const TextStyle(
-                                fontSize: 13.5, height: 1.4),
-                          ),
-                        ],
-                        if (r.catName != null || r.serviceName != null) ...[
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Icon(Icons.pets_rounded,
-                                  size: 12, color: AppColors.textSecondary),
-                              const SizedBox(width: 4),
-                              Text(
-                                [
-                                  if (r.catName != null) r.catName,
-                                  if (r.serviceName != null) r.serviceName,
-                                ].join(' • '),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(fontSize: 11.5),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+              ),
+              if (r.createdAt != null)
+                Text(_formatDate(r.createdAt!),
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(fontSize: 11.5)),
+            ],
+          ),
+          if (hasComment) ...[
+            const SizedBox(height: 10),
+            Text(r.comment!,
+                style: const TextStyle(fontSize: 13.5, height: 1.4)),
+          ],
+          if (r.catName != null || r.serviceName != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.pets_rounded,
+                    size: 12, color: AppColors.textSecondary),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    r.catName != null
+                        ? 'Kucing yang dilayani: ${r.catName}'
+                            '${r.serviceName != null ? ' • ${r.serviceName}' : ''}'
+                        : r.serviceName!,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(fontSize: 11.5),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Angka rata-rata besar + sebaran bintang 5..1.
+class _RatingSummary extends StatelessWidget {
+  final double? avg;
+  final int count;
+  final List<PetshopReview> reviews;
+  const _RatingSummary(
+      {required this.avg, required this.count, required this.reviews});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = reviews.length;
+    int countOf(int star) => reviews.where((r) => r.rating == star).length;
+
+    return _Card(
+      child: Row(
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                avg != null ? avg!.toStringAsFixed(1) : '-',
+                style: const TextStyle(
+                    fontSize: 34, fontWeight: FontWeight.w800, height: 1),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(5, (i) {
+                  final filled = avg != null && i < avg!.round();
+                  return Icon(
+                    filled ? Icons.star_rounded : Icons.star_border_rounded,
+                    size: 16,
+                    color: AppColors.warning,
                   );
                 }),
-              ],
+              ),
+              const SizedBox(height: 4),
+              Text('$count ulasan',
+                  style: const TextStyle(
+                      fontSize: 11.5, color: AppColors.textSecondary)),
             ],
-          );
-        },
+          ),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              children: [
+                for (int star = 5; star >= 1; star--)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2.5),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 12,
+                          child: Text('$star',
+                              style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: total == 0 ? 0 : countOf(star) / total,
+                              minHeight: 6,
+                              backgroundColor:
+                                  AppColors.dotInactive.withValues(alpha: 0.4),
+                              valueColor: const AlwaysStoppedAnimation(
+                                  AppColors.warning),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

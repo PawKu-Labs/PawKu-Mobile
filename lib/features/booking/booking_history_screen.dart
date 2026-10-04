@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
@@ -32,18 +33,27 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     });
   }
 
+  /// Untuk error dari database tampilkan pesannya saja, bukan teks mentah
+  /// "PostgrestException(message: ...)".
+  String _friendlyError(Object e) {
+    if (e is PostgrestException) return e.message;
+    return e.toString().replaceFirst('Exception: ', '');
+  }
+
   Color _statusColor(String status) {
     switch (status) {
       case 'menunggu':
         return AppColors.warning;
+      case 'dikonfirmasi':
+        return AppColors.booking;
       case 'dilayani':
         return AppColors.primary;
       case 'selesai':
         return AppColors.success;
-      case 'dibatalkan':
-        return AppColors.danger;
-      default:
+      case 'kedaluwarsa':
         return AppColors.textSecondary;
+      default: // dibatalkan, ditolak
+        return AppColors.danger;
     }
   }
 
@@ -51,10 +61,16 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     switch (status) {
       case 'menunggu':
         return Icons.hourglass_top_rounded;
+      case 'dikonfirmasi':
+        return Icons.verified_rounded;
       case 'dilayani':
         return Icons.content_cut_rounded;
       case 'selesai':
         return Icons.check_circle_rounded;
+      case 'ditolak':
+        return Icons.block_rounded;
+      case 'kedaluwarsa':
+        return Icons.timer_off_rounded;
       case 'dibatalkan':
         return Icons.cancel_rounded;
       default:
@@ -89,8 +105,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal membatalkan: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal membatalkan: ${_friendlyError(e)}')));
       }
     }
   }
@@ -226,8 +242,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal mengirim: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Gagal mengirim: ${_friendlyError(e)}')));
       }
     }
   }
@@ -387,14 +403,17 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                             const Icon(Icons.event_outlined,
                                 size: 14, color: AppColors.textSecondary),
                             const SizedBox(width: 6),
-                            Text(
-                              b.slotDate != null
-                                  ? '${b.slotDate!.day} ${_months[b.slotDate!.month - 1]} ${b.slotDate!.year}'
-                                      '${b.slotTime != null ? ' • ${b.slotTime!.substring(0, 5)}' : ''}'
-                                  : 'Jadwal tidak tersedia',
-                              style: Theme.of(context).textTheme.bodyMedium,
+                            Expanded(
+                              child: Text(
+                                b.slotDate != null
+                                    ? '${b.slotDate!.day} ${_months[b.slotDate!.month - 1]} ${b.slotDate!.year}'
+                                        '${b.slotRangeLabel != null ? ' • ${b.slotRangeLabel}' : ''}'
+                                    : 'Jadwal tidak tersedia',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             if (b.queueNumber != null)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -414,6 +433,58 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                               ),
                           ],
                         ),
+                        if (b.status == 'menunggu' ||
+                            b.status == 'dikonfirmasi') ...[
+                          const SizedBox(height: 8),
+                          FutureBuilder<int?>(
+                            future: _service.getQueuePosition(b.id!),
+                            builder: (context, snap) {
+                              final pos = snap.data;
+                              if (pos == null) return const SizedBox.shrink();
+                              return Row(
+                                children: [
+                                  const Icon(Icons.groups_rounded,
+                                      size: 14,
+                                      color: AppColors.textSecondary),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    pos <= 1
+                                        ? 'Kamu berikutnya'
+                                        : 'Urutan ke-$pos',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                        if (b.status == 'kedaluwarsa') ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 1),
+                                child: Icon(Icons.info_outline_rounded,
+                                    size: 14,
+                                    color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Kedaluwarsa: tidak diproses petshop sampai jadwalnya berakhir.',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (b.notes != null && b.notes!.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text('Catatan: ${b.notes}',

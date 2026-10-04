@@ -33,14 +33,14 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Future<_ProfileData> _fetchData() async {
     final userId = supabase.auth.currentUser?.id;
-    if (userId == null) return _ProfileData(profile: null, petshop: null);
+    if (userId == null) return _ProfileData(profile: null, mitras: const []);
     final profile = await supabase
         .from('profiles')
         .select()
         .eq('id', userId)
         .maybeSingle();
-    final petshop = await _mitraService.getMyPetshop();
-    return _ProfileData(profile: profile, petshop: petshop);
+    final mitras = await _mitraService.getMyMitras();
+    return _ProfileData(profile: profile, mitras: mitras);
   }
 
   String _roleLabel(String? role) {
@@ -90,53 +90,49 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  /// Kartu "Buka Toko" dibikin dinamis -- warna, ikon, judul, dan subtitle-nya
-  /// berubah sesuai status beneran dari tabel petshops, bukan teks statis.
-  _MenuItemData _buildPetshopMenuItem(Petshop? petshop) {
-    if (petshop == null) {
+  Future<void> _openMitraGate() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PetshopGate()),
+    );
+    _load();
+  }
+
+  /// Menu Mitra di Profil: judul, warna, dan subtitle berubah sesuai jumlah
+  /// dan status Mitra milik akun ini (tabel mitras), bukan teks statis.
+  _MenuItemData _buildMitraMenuItem(List<Petshop> mitras) {
+    if (mitras.isEmpty) {
       return _MenuItemData(
         icon: Icons.storefront_outlined,
-        title: 'Buka Toko',
-        subtitle: 'Daftar jadi mitra petshop',
+        title: 'Daftar Jadi Mitra',
+        subtitle: 'Punya usaha untuk kucing? Gabung di PawKu',
         color: const Color(0xFFE64980),
-        onTap: () async {
-          await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PetshopGate()),
-          );
-          _load();
-        },
+        onTap: _openMitraGate,
       );
     }
 
+    final pending = mitras.where((m) => m.status == 'pending').length;
+    final approved = mitras.where((m) => m.status == 'approved').length;
+    final rejected = mitras.where((m) => m.status == 'rejected').length;
+
     late String subtitle;
     late Color color;
-    switch (petshop.status) {
-      case 'pending':
-        subtitle = 'Menunggu persetujuan Admin';
-        color = const Color(0xFFF59F00); // amber, senada sama Riwayat Booking
-        break;
-      case 'rejected':
-        subtitle = 'Pendaftaran ditolak Admin';
-        color = const Color(0xFFE03131); // merah tegas
-        break;
-      case 'approved':
-      default:
-        subtitle = 'Aktif — ketuk buat kelola toko';
-        color = const Color(0xFF12B886); // teal, senada sama Cari Petshop
-        break;
+    if (pending > 0) {
+      subtitle = '$pending menunggu persetujuan Admin';
+      color = const Color(0xFFF59F00); // amber, senada sama Riwayat Booking
+    } else if (approved == 0 && rejected > 0) {
+      subtitle = 'Pendaftaran ditolak Admin';
+      color = const Color(0xFFE03131); // merah tegas
+    } else {
+      subtitle = '$approved aktif — ketuk buat kelola';
+      color = const Color(0xFF12B886); // teal, senada sama Cari Petshop
     }
 
     return _MenuItemData(
       icon: Icons.storefront,
-      title: petshop.name,
+      title: 'Mitra Saya (${mitras.length})',
       subtitle: subtitle,
       color: color,
-      onTap: () async {
-        await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const PetshopGate()),
-        );
-        _load();
-      },
+      onTap: _openMitraGate,
     );
   }
 
@@ -149,7 +145,7 @@ class _ProfileTabState extends State<ProfileTab> {
           return const Center(child: CircularProgressIndicator());
         }
         final profile = snapshot.data?.profile;
-        final petshop = snapshot.data?.petshop;
+        final mitras = snapshot.data?.mitras ?? const <Petshop>[];
         final email = supabase.auth.currentUser?.email ?? '-';
         final avatarUrl = profile?['avatar_url'] as String?;
         final tier = profile?['subscription_tier'] as String? ?? 'free';
@@ -186,7 +182,7 @@ class _ProfileTabState extends State<ProfileTab> {
               MaterialPageRoute(builder: (_) => const BookingHistoryScreen()),
             ),
           ),
-          _buildPetshopMenuItem(petshop),
+          _buildMitraMenuItem(mitras),
           _MenuItemData(
             icon: Icons.workspace_premium_outlined,
             title: 'Upgrade ke Premium',
@@ -318,8 +314,8 @@ class _ProfileTabState extends State<ProfileTab> {
 
 class _ProfileData {
   final Map<String, dynamic>? profile;
-  final Petshop? petshop;
-  _ProfileData({required this.profile, required this.petshop});
+  final List<Petshop> mitras;
+  _ProfileData({required this.profile, required this.mitras});
 }
 
 class _MenuItemData {

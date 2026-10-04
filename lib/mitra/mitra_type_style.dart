@@ -1,0 +1,146 @@
+import 'package:flutter/material.dart';
+import 'package:pawku/core/theme.dart';
+
+/// Gaya dan teks yang berbeda per jenis Mitra (kolom mitras.mitra_type).
+/// Satu tempat supaya home tab, tab layanan, dan form tambah layanan
+/// konsisten, dan menambah jenis baru cukup ubah file ini.
+class MitraTypeInfo {
+  final String code;
+
+  /// "Pet Shop", "Klinik", "Hotel Kucing", "Pet Grooming"
+  final String label;
+
+  /// "PAW SHOP", "PAW HEALTH", ...
+  final String brand;
+  final IconData icon;
+  final Color color;
+  final Color soft;
+
+  /// Preset nama layanan di form tambah layanan.
+  final List<String> presets;
+
+  /// Contoh pengisian nama manual.
+  final String manualHint;
+
+  /// Kata untuk status 'dilayani' ("Sedang dilayani" / "Sedang menginap").
+  final String inServiceLabel;
+
+  /// Kalau true, form layanan menampilkan isian jumlah kamar/kapasitas.
+  final bool usesCapacity;
+  final String capacityLabel;
+
+  const MitraTypeInfo({
+    required this.code,
+    required this.label,
+    required this.brand,
+    required this.icon,
+    required this.color,
+    required this.soft,
+    required this.presets,
+    required this.manualHint,
+    this.inServiceLabel = 'Sedang dilayani',
+    this.usesCapacity = false,
+    this.capacityLabel = 'Kapasitas',
+  });
+
+  /// Contoh: "Layanan baru untuk Pet Shop kamu"
+  String get newServiceTitle => 'Layanan baru untuk $label kamu';
+
+  String get activeMessage =>
+      '$label kamu aktif dan sudah tampil di pencarian pemilik kucing';
+}
+
+const _shop = MitraTypeInfo(
+  code: 'PAW_SHOP',
+  label: 'Pet Shop',
+  brand: 'PAW SHOP',
+  icon: Icons.storefront_rounded,
+  color: AppColors.petshop,
+  soft: AppColors.petshopSoft,
+  presets: [
+    'Grooming',
+    'Mandi',
+    'Potong Kuku',
+    'Vitamin / Suplemen',
+    'Konsultasi',
+  ],
+  manualHint: 'Misal: Cukur Bulu Musiman',
+);
+
+const _health = MitraTypeInfo(
+  code: 'PAW_HEALTH',
+  label: 'Klinik',
+  brand: 'PAW HEALTH',
+  icon: Icons.medical_services_rounded,
+  color: AppColors.vaccine,
+  soft: AppColors.vaccineSoft,
+  presets: [
+    'Konsultasi',
+    'Vaksinasi',
+    'Pemeriksaan',
+    'Sterilisasi',
+    'Rawat Inap',
+  ],
+  manualHint: 'Misal: Pemeriksaan Darah',
+);
+
+const _hotel = MitraTypeInfo(
+  code: 'PAW_HOTEL',
+  label: 'Hotel Kucing',
+  brand: 'PAW HOTEL',
+  icon: Icons.hotel_rounded,
+  color: AppColors.booking,
+  soft: AppColors.bookingSoft,
+  presets: [
+    'Hotel Standard',
+    'Hotel Premium',
+    'Penitipan Harian',
+  ],
+  manualHint: 'Misal: Kamar Suite',
+  inServiceLabel: 'Sedang menginap',
+  usesCapacity: true,
+  capacityLabel: 'Jumlah kamar',
+);
+
+const _grooming = MitraTypeInfo(
+  code: 'PAW_GROOMING',
+  label: 'Pet Grooming',
+  brand: 'PAW GROOMING',
+  icon: Icons.bathtub_rounded,
+  color: AppColors.bathing,
+  soft: AppColors.bathingSoft,
+  presets: [
+    'Grooming Basic',
+    'Grooming Premium',
+    'Mandi',
+    'Potong Kuku',
+    'Cukur Bulu',
+  ],
+  manualHint: 'Misal: Perawatan Bulu Kusut',
+);
+
+/// Jenis tak dikenal jatuh ke Pet Shop (sama dengan default di database).
+MitraTypeInfo mitraTypeInfo(String? code) {
+  switch (code) {
+    case 'PAW_HEALTH':
+      return _health;
+    case 'PAW_HOTEL':
+      return _hotel;
+    case 'PAW_GROOMING':
+      return _grooming;
+    case 'PAW_SHOP':
+    default:
+      return _shop;
+  }
+}
+
+/// "Rp 1.250.000"
+String formatRupiah(double value) {
+  final s = value.round().toString();
+  final buf = StringBuffer();
+  for (int i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
+    buf.write(s[i]);
+  }
+  return 'Rp $buf';
+}

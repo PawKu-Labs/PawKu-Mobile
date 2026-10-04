@@ -3,58 +3,41 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 
-/// Semua operasi sisi Mitra Petshop (FR-23 s.d. FR-26).
+/// Semua operasi sisi Mitra (FR-23 s.d. FR-26).
 /// Sengaja dipisah dari BookingService supaya jelas: BookingService untuk
 /// sudut pandang Pemilik Kucing (memesan), MitraService untuk sudut
-/// pandang Petshop (mengelola).
+/// pandang Mitra (mengelola).
 class MitraService {
   Future<String?> get _uid async => supabase.auth.currentUser?.id;
 
-  // ---------- PROFIL TOKO ----------
-  /// Pakai order+limit (bukan .maybeSingle()) supaya kalau suatu saat
-  /// ada >1 row toko buat 1 akun (misal sisa data testing/demo),
-  /// app tetap jalan -- ambil yang paling baru, bukan malah error.
-  Future<Petshop?> getMyPetshop() async {
+  // ---------- PROFIL MITRA ----------
+  /// Semua Mitra milik akun ini (satu akun boleh punya banyak), terbaru dulu.
+  Future<List<Petshop>> getMyMitras() async {
     final uid = await _uid;
-    if (uid == null) return null;
+    if (uid == null) return [];
     final res = await supabase
-        .from('petshops')
+        .from('mitras')
         .select()
         .eq('owner_id', uid)
-        .order('created_at', ascending: false)
-        .limit(1);
-    final list = res as List;
-    return list.isEmpty ? null : Petshop.fromJson(list.first as Map<String, dynamic>);
+        .order('created_at', ascending: false);
+    return (res as List)
+        .map((e) => Petshop.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
-  /// status default 'pending' -- lihat check constraint di database.
-  /// Harus disetujui Admin dulu (FR-27) sebelum muncul di pencarian.
-  Future<void> createPetshop({
-    required String name,
-    String? address,
-    double? latitude,
-    double? longitude,
-    String? description,
-  }) async {
-    final uid = await _uid;
-    if (uid == null) throw Exception('Belum login');
-    await supabase.from('petshops').insert({
-      'owner_id': uid,
-      'name': name,
-      'address': address,
-      'latitude': latitude,
-      'longitude': longitude,
-      'description': description,
-      'status': 'pending',
-    });
+  /// Dipertahankan untuk kode lama: Mitra terbaru milik akun ini.
+  Future<Petshop?> getMyPetshop() async {
+    final list = await getMyMitras();
+    return list.isEmpty ? null : list.first;
   }
 
-  /// Versi lengkap buat wizard 3 step: sekalian WhatsApp, logo, galeri
-  /// foto, dan jam operasional 7 hari. Mengembalikan id petshop baru.
-  Future<String> createPetshopFull({
+  /// Daftarkan Mitra baru. Status selalu 'pending' (database juga memaksa ini
+  /// untuk non-admin) sampai disetujui Admin (FR-27). Mengembalikan id Mitra baru.
+  Future<String> createMitra({
+    required String mitraType, // PAW_SHOP / PAW_HEALTH / PAW_HOTEL / PAW_GROOMING
     required String name,
-    required String phoneNumber,
     String? description,
+    String? rulesText,
     String? logoUrl,
     required List<String> galleryPhotoUrls,
     required String address,
@@ -66,12 +49,13 @@ class MitraService {
     if (uid == null) throw Exception('Belum login');
 
     final res = await supabase
-        .from('petshops')
+        .from('mitras')
         .insert({
           'owner_id': uid,
+          'mitra_type': mitraType,
           'name': name,
-          'phone_number': phoneNumber,
           'description': description,
+          'rules_text': rulesText,
           'logo_url': logoUrl,
           'gallery_photo_urls': galleryPhotoUrls,
           'address': address,
@@ -82,15 +66,20 @@ class MitraService {
         .select('id')
         .single();
 
-    final petshopId = res['id'] as String;
+    final mitraId = res['id'] as String;
 
     if (hours.isNotEmpty) {
-      await supabase
-          .from('petshop_operating_hours')
-          .insert(hours.map((h) => h.toJson(petshopId)).toList());
+      try {
+        await supabase
+            .from('mitra_operating_hours')
+            .insert(hours.map((h) => h.toJson(mitraId)).toList());
+      } catch (e) {
+        // Jangan tinggalkan Mitra tanpa jam operasional.
+        await supabase.from('mitras').delete().eq('id', mitraId);
+        rethrow;
+      }
     }
-
-    return petshopId;
+    return mitraId;
   }
 
   /// Upload 1 foto (logo atau galeri) ke bucket 'petshop-photos'.
@@ -106,45 +95,41 @@ class MitraService {
     return supabase.storage.from('petshop-photos').getPublicUrl(path);
   }
 
-  Future<List<OperatingHour>> getOperatingHours(String petshopId) async {
+  Future<List<OperatingHour>> getOperatingHours(String mitraId) async {
     final res = await supabase
-        .from('petshop_operating_hours')
+        .from('mitra_operating_hours')
         .select()
-        .eq('petshop_id', petshopId)
+        .eq('mitra_id', mitraId)
         .order('day_of_week');
     return (res as List)
         .map((e) => OperatingHour.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  /// Timpa jam operasional lama dengan yang baru -- dipakai dari
-  /// EditOperatingHoursScreen supaya mitra bisa update kapan aja,
-  /// bukan cuma sekali pas wizard pendaftaran. Hapus-lalu-insert
-  /// dipilih daripada upsert per-row karena lebih sederhana dan
-  /// jumlah barisnya cuma 7 (satu per hari).
+  /// Simpan jam operasional 7 hari -- dipakai dari EditOperatingHoursScreen
+  /// supaya mitra bisa update kapan aja, bukan cuma sekali pas pendaftaran.
+  /// Satu perintah upsert (atomik) per (mitra_id, day_of_week), menggantikan
+  /// hapus-lalu-insert yang bisa menghilangkan jam kalau insert gagal.
   Future<void> upsertOperatingHours(
-      String petshopId, List<OperatingHour> hours) async {
-    await supabase
-        .from('petshop_operating_hours')
-        .delete()
-        .eq('petshop_id', petshopId);
-    if (hours.isNotEmpty) {
-      await supabase
-          .from('petshop_operating_hours')
-          .insert(hours.map((h) => h.toJson(petshopId)).toList());
-    }
+      String mitraId, List<OperatingHour> hours) async {
+    if (hours.isEmpty) return;
+    await supabase.from('mitra_operating_hours').upsert(
+          hours.map((h) => h.toJson(mitraId)).toList(),
+          onConflict: 'mitra_id,day_of_week',
+        );
   }
 
   Future<void> updatePetshop(String id, Map<String, dynamic> fields) async {
-    await supabase.from('petshops').update(fields).eq('id', id);
+    await supabase.from('mitras').update(fields).eq('id', id);
   }
 
   // ---------- LAYANAN (FR-23) ----------
-  Future<List<PetshopService>> getMyServices(String petshopId) async {
+  // Semua layanan sekarang di tabel mitra_services (kolom mitra_id).
+  Future<List<PetshopService>> getMyServices(String mitraId) async {
     final res = await supabase
-        .from('petshop_services')
+        .from('mitra_services')
         .select()
-        .eq('petshop_id', petshopId)
+        .eq('mitra_id', mitraId)
         .order('created_at');
     return (res as List)
         .map((e) => PetshopService.fromJson(e as Map<String, dynamic>))
@@ -152,36 +137,53 @@ class MitraService {
   }
 
   Future<void> addService({
-    required String petshopId,
+    required String petshopId, // id Mitra (nama param dipertahankan)
     required String name,
     required double price,
     int? durationMinutes,
+    int? capacity,
   }) async {
-    await supabase.from('petshop_services').insert({
-      'petshop_id': petshopId,
+    await supabase.from('mitra_services').insert({
+      'mitra_id': petshopId,
       'name': name,
       'price': price,
       'duration_minutes': durationMinutes,
+      'capacity': capacity,
     });
   }
 
   Future<void> toggleService(String id, bool isActive) async {
     await supabase
-        .from('petshop_services')
+        .from('mitra_services')
         .update({'is_active': isActive}).eq('id', id);
   }
 
   Future<void> deleteService(String id) async {
-    await supabase.from('petshop_services').delete().eq('id', id);
+    await supabase.from('mitra_services').delete().eq('id', id);
+  }
+
+  /// Cek apakah layanan ini masih punya booking yang belum kelar
+  /// (menunggu/dikonfirmasi/dilayani) -- dipakai buat blokir hapus
+  /// di MitraServicesTab, karena hapus paksa bisa bikin data
+  /// booking orang jadi nggantung tanpa layanan.
+  Future<bool> serviceHasActiveBookings(String serviceId) async {
+    final res = await supabase
+        .from('bookings')
+        .select('id')
+        .eq('service_id', serviceId)
+        .inFilter('status', ['menunggu', 'dikonfirmasi', 'dilayani'])
+        .limit(1);
+    return (res as List).isNotEmpty;
   }
 
   // ---------- SLOT (FR-23) ----------
   Future<List<ServiceSlot>> getSlots(String serviceId) async {
-    final today = DateTime.now().toIso8601String().split('T').first;
+    final today = ServiceSlot.nowWib.toIso8601String().split('T').first;
     final res = await supabase
         .from('service_slots')
         .select()
         .eq('service_id', serviceId)
+        .eq('is_active', true)
         .gte('date', today)
         .order('date')
         .order('start_time');
@@ -193,39 +195,142 @@ class MitraService {
           .from('bookings')
           .select('id')
           .eq('slot_id', map['id'] as String)
-          .neq('status', 'dibatalkan')
+          .not('status', 'in', '(dibatalkan,ditolak,kedaluwarsa)')
           .count();
       slots.add(ServiceSlot.fromJson(map, bookedCount: count.count));
     }
     return slots;
   }
 
+  /// Tambah 1 jadwal: tanggal + rentang jam + kuota.
+  /// Contoh: 13:30:00 sampai 17:30:00, kuota 4 pelanggan.
   Future<void> addSlot({
     required String serviceId,
     required DateTime date,
     required String startTime, // "HH:mm:ss"
+    required String endTime, // "HH:mm:ss"
     int maxCapacity = 1,
   }) async {
     await supabase.from('service_slots').insert({
       'service_id': serviceId,
       'date': date.toIso8601String().split('T').first,
       'start_time': startTime,
+      'end_time': endTime,
       'max_capacity': maxCapacity,
     });
   }
 
+  /// Buat jadwal yang sama di beberapa tanggal sekaligus (dipakai fitur
+  /// "salin jadwal sebelumnya"). Dibuat satu per satu supaya kalau salah
+  /// satu tanggal ditolak database (misalnya bentrok dengan jadwal lain),
+  /// tanggal lainnya tetap jadi, dan hasilnya dilaporkan per tanggal.
+  Future<AddSlotsResult> addSlotsForDates({
+    required String serviceId,
+    required List<DateTime> dates,
+    required String startTime,
+    required String endTime,
+    required int maxCapacity,
+  }) async {
+    final created = <DateTime>[];
+    final failed = <SlotFailure>[];
+    for (final d in dates) {
+      try {
+        await addSlot(
+          serviceId: serviceId,
+          date: d,
+          startTime: startTime,
+          endTime: endTime,
+          maxCapacity: maxCapacity,
+        );
+        created.add(d);
+      } on PostgrestException catch (e) {
+        failed.add(SlotFailure(d, e.message));
+      } catch (e) {
+        failed.add(SlotFailure(d, e.toString()));
+      }
+    }
+    return AddSlotsResult(created: created, failed: failed);
+  }
+
+  /// Daftar "jadwal sebelumnya" milik layanan ini (maks. 5, paling baru
+  /// dulu, tanpa duplikat). Diambil dari slot lama -- tidak butuh tabel
+  /// template tersendiri.
+  Future<List<ScheduleTemplate>> getScheduleTemplates(
+      String serviceId) async {
+    final res = await supabase
+        .from('service_slots')
+        .select('date, start_time, end_time, max_capacity')
+        .eq('service_id', serviceId)
+        .eq('is_active', true)
+        .order('date', ascending: false)
+        .limit(60);
+
+    final seen = <String>{};
+    final out = <ScheduleTemplate>[];
+    for (final row in (res as List)) {
+      final m = row as Map<String, dynamic>;
+      final start = m['start_time'] as String;
+      final end = (m['end_time'] ?? start) as String;
+      final cap = m['max_capacity'] as int? ?? 1;
+      final key = '$start|$end|$cap';
+      if (!seen.add(key)) continue;
+      out.add(ScheduleTemplate(
+        startTime: start,
+        endTime: end,
+        maxCapacity: cap,
+        lastDate: DateTime.parse(m['date'] as String),
+      ));
+      if (out.length >= 5) break;
+    }
+    return out;
+  }
+
+  /// SOFT DELETE: slot tidak dihapus dari database, hanya ditandai
+  /// is_active = false. Alasannya: tabel bookings punya foreign key ke
+  /// service_slots, dan riwayat booking (dibatalkan/ditolak/kedaluwarsa/
+  /// selesai) harus tetap utuh buat laporan. Slot nonaktif disembunyikan
+  /// dari daftar (getSlots) dan tidak boleh muncul di sisi pemilik kucing.
+  ///
+  /// Pakai .select() supaya kelihatan berapa baris yang benar-benar
+  /// berubah. Kalau RLS memblokir UPDATE, Supabase tidak melempar error,
+  /// cuma 0 baris berubah -- makanya dilempar error manual di sini.
+  ///
+  /// Urutan: coba HAPUS PERMANEN dulu. Kalau ditolak foreign key
+  /// (kode 23503, artinya masih ada riwayat booking yang menunjuk ke
+  /// slot ini), baru jatuh ke soft delete supaya riwayat tetap utuh.
   Future<void> deleteSlot(String id) async {
-    await supabase.from('service_slots').delete().eq('id', id);
+    try {
+      final deleted = await supabase
+          .from('service_slots')
+          .delete()
+          .eq('id', id)
+          .select();
+      if ((deleted as List).isNotEmpty) return; // terhapus permanen
+    } on PostgrestException catch (e) {
+      if (e.code != '23503') rethrow;
+      // 23503 = foreign key violation -> lanjut ke soft delete
+    }
+
+    final res = await supabase
+        .from('service_slots')
+        .update({'is_active': false})
+        .eq('id', id)
+        .select();
+    if ((res as List).isEmpty) {
+      throw Exception(
+          '0 baris berubah. Kemungkinan RLS di service_slots belum punya policy UPDATE untuk pemilik petshop.');
+    }
   }
 
   // ---------- BOOKING MASUK (FR-24, FR-25) ----------
-  Future<List<Booking>> getIncomingBookings(String petshopId) async {
+  /// Semua booking untuk satu Mitra. bookings sudah punya mitra_id dan
+  /// service_id sendiri, jadi tidak perlu join berlapis lewat slot.
+  Future<List<Booking>> getIncomingBookings(String mitraId) async {
     final res = await supabase
         .from('bookings')
-        .select('*, cats(name, photo_url), '
-            'service_slots!inner(date, start_time, '
-            'petshop_services!inner(name, petshop_id, petshops(name)))')
-        .eq('service_slots.petshop_services.petshop_id', petshopId)
+        .select('*, cats(name, photo_url), mitra_services(name, price), '
+            'mitras(name), service_slots(date, start_time, end_time)')
+        .eq('mitra_id', mitraId)
         .order('created_at', ascending: false);
     return (res as List)
         .map((e) => Booking.fromJoinedJson(e as Map<String, dynamic>))
@@ -237,15 +342,47 @@ class MitraService {
     await supabase.from('bookings').update({'status': status}).eq('id', bookingId);
   }
 
-  // ---------- LAPORAN SEDERHANA (FR-26) ----------
-  Future<MitraReport> getReport(String petshopId) async {
-    final bookings = await getIncomingBookings(petshopId);
-    final total = bookings.length;
-    final selesai = bookings.where((b) => b.status == 'selesai').length;
-    final menunggu = bookings.where((b) => b.status == 'menunggu').length;
+  // ---------- LAPORAN (FR-26) ----------
+  static const _gagal = ['dibatalkan', 'ditolak', 'kedaluwarsa'];
 
+  Future<MitraReport> getReport(String mitraId) async {
+    final results = await Future.wait<Object?>([
+      getIncomingBookings(mitraId),
+      _fetchRating(mitraId),
+      _countActiveServices(mitraId),
+    ]);
+    final bookings = results[0] as List<Booking>;
+    final rating = results[1] as _RatingSummary?;
+    final layananAktif = results[2] as int?;
+
+    final now = ServiceSlot.nowWib;
+    bool sameDay(DateTime? d) =>
+        d != null && d.year == now.year && d.month == now.month && d.day == now.day;
+    bool sameMonth(DateTime? d) =>
+        d != null && d.year == now.year && d.month == now.month;
+
+    final selesaiList = bookings.where((b) => b.status == 'selesai').toList();
+    final menunggu = bookings.where((b) => b.status == 'menunggu').length;
+    final dilayani = bookings.where((b) => b.status == 'dilayani').length;
+
+    // Booking hari ini yang masih berjalan, urut jam mulai.
+    final hariIni = bookings
+        .where((b) => sameDay(b.slotDate) && b.isOngoing)
+        .toList()
+      ..sort((a, b) => (a.slotTime ?? '').compareTo(b.slotTime ?? ''));
+
+    double pendapatanTotal = 0;
+    double pendapatanBulanIni = 0;
+    for (final b in selesaiList) {
+      final p = b.servicePrice ?? 0;
+      pendapatanTotal += p;
+      if (sameMonth(b.slotDate ?? b.createdAt)) pendapatanBulanIni += p;
+    }
+
+    // Layanan terlaris: hanya hitung booking yang benar-benar jalan
+    // (dibatalkan/ditolak/kedaluwarsa tidak menambah popularitas).
     final perLayanan = <String, int>{};
-    for (final b in bookings) {
+    for (final b in bookings.where((b) => !_gagal.contains(b.status))) {
       final name = b.serviceName ?? 'Tidak diketahui';
       perLayanan[name] = (perLayanan[name] ?? 0) + 1;
     }
@@ -253,19 +390,79 @@ class MitraService {
       ..sort((a, b) => b.value.compareTo(a.value));
 
     return MitraReport(
-      totalBooking: total,
-      selesai: selesai,
+      totalBooking: bookings.length,
+      selesai: selesaiList.length,
       menunggu: menunggu,
+      dilayani: dilayani,
+      bookingHariIni: hariIni.length,
+      jadwalHariIni: hariIni,
+      pendapatanBulanIni: pendapatanBulanIni,
+      pendapatanTotal: pendapatanTotal,
+      avgRating: rating?.avg,
+      reviewCount: rating?.count ?? 0,
+      layananAktif: layananAktif,
       layananTerlaris: sorted.isEmpty ? null : sorted.first.key,
       rincianPerLayanan: sorted,
     );
   }
+
+  /// Rata-rata rating semua ulasan untuk Mitra ini. Gagal = null, supaya
+  /// laporan lain tetap tampil.
+  Future<_RatingSummary?> _fetchRating(String mitraId) async {
+    try {
+      final res = await supabase
+          .from('reviews')
+          .select('rating, bookings!inner(mitra_id)')
+          .eq('bookings.mitra_id', mitraId);
+      final list = res as List;
+      if (list.isEmpty) return _RatingSummary(null, 0);
+      final sum = list.fold<num>(0, (a, e) => a + ((e as Map)['rating'] as num));
+      return _RatingSummary(sum / list.length, list.length);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Jumlah layanan aktif. Gagal = null (artinya tidak diketahui, bukan 0).
+  Future<int?> _countActiveServices(String mitraId) async {
+    try {
+      final res = await supabase
+          .from('mitra_services')
+          .select('id')
+          .eq('mitra_id', mitraId)
+          .eq('is_active', true)
+          .count();
+      return res.count;
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class _RatingSummary {
+  final double? avg;
+  final int count;
+  _RatingSummary(this.avg, this.count);
 }
 
 class MitraReport {
   final int totalBooking;
   final int selesai;
   final int menunggu;
+
+  /// Booking yang sedang berjalan (status 'dilayani'; untuk hotel = menginap).
+  final int dilayani;
+  final int bookingHariIni;
+  final List<Booking> jadwalHariIni;
+
+  /// Estimasi dari harga layanan pada booking berstatus 'selesai'.
+  final double pendapatanBulanIni;
+  final double pendapatanTotal;
+  final double? avgRating;
+  final int reviewCount;
+
+  /// Null = tidak diketahui (query gagal).
+  final int? layananAktif;
   final String? layananTerlaris;
   final List<MapEntry<String, int>> rincianPerLayanan;
 
@@ -273,7 +470,49 @@ class MitraReport {
     required this.totalBooking,
     required this.selesai,
     required this.menunggu,
+    this.dilayani = 0,
+    this.bookingHariIni = 0,
+    this.jadwalHariIni = const [],
+    this.pendapatanBulanIni = 0,
+    this.pendapatanTotal = 0,
+    this.avgRating,
+    this.reviewCount = 0,
+    this.layananAktif,
     this.layananTerlaris,
     required this.rincianPerLayanan,
   });
+}
+
+String _hm(String t) => t.length >= 5 ? t.substring(0, 5) : t;
+
+/// Jadwal lama yang bisa disalin ke tanggal baru.
+class ScheduleTemplate {
+  final String startTime; // "HH:mm:ss"
+  final String endTime; // "HH:mm:ss"
+  final int maxCapacity;
+  final DateTime lastDate; // terakhir kali jadwal ini dipakai
+
+  ScheduleTemplate({
+    required this.startTime,
+    required this.endTime,
+    required this.maxCapacity,
+    required this.lastDate,
+  });
+
+  /// "13:30 – 17:30"
+  String get label => '${_hm(startTime)} – ${_hm(endTime)}';
+}
+
+/// Satu tanggal yang gagal dibuat beserta alasan dari database.
+class SlotFailure {
+  final DateTime date;
+  final String reason;
+  SlotFailure(this.date, this.reason);
+}
+
+/// Hasil pembuatan jadwal untuk beberapa tanggal.
+class AddSlotsResult {
+  final List<DateTime> created;
+  final List<SlotFailure> failed;
+  AddSlotsResult({required this.created, required this.failed});
 }

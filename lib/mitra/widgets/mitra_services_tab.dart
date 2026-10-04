@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/manage_slots_screen.dart';
 import 'package:pawku/mitra/add_service_screen.dart';
@@ -23,11 +25,19 @@ class _ServiceStyle {
   const _ServiceStyle(this.icon, this.color, this.soft);
 }
 
-_ServiceStyle _styleFor(String name) {
+_ServiceStyle _styleFor(String name, MitraTypeInfo info) {
   final n = name.toLowerCase();
+  if (n.contains('hotel') || n.contains('inap') || n.contains('titip')) {
+    return const _ServiceStyle(
+        Icons.hotel_rounded, AppColors.booking, AppColors.bookingSoft);
+  }
   if (n.contains('vaksin') || n.contains('obat') || n.contains('sakit')) {
     return const _ServiceStyle(
         Icons.vaccines_rounded, AppColors.vaccine, AppColors.vaccineSoft);
+  }
+  if (n.contains('konsul') || n.contains('periksa')) {
+    return const _ServiceStyle(Icons.medical_services_rounded,
+        AppColors.vaccine, AppColors.vaccineSoft);
   }
   if (n.contains('mandi') || n.contains('grooming') || n.contains('cukur')) {
     return const _ServiceStyle(
@@ -45,13 +55,15 @@ _ServiceStyle _styleFor(String name) {
     return const _ServiceStyle(
         Icons.favorite_rounded, AppColors.pregnancy, AppColors.pregnancySoft);
   }
-  return const _ServiceStyle(
-      Icons.content_cut_rounded, AppColors.petshop, AppColors.petshopSoft);
+  // Tidak ada kata kunci cocok: pakai gaya jenis mitra.
+  return _ServiceStyle(info.icon, info.color, info.soft);
 }
 
 class _MitraServicesTabState extends State<MitraServicesTab> {
   final _service = MitraService();
   late Future<List<PetshopService>> _future;
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
   @override
   void initState() {
@@ -68,19 +80,53 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
   Future<void> _openAddScreen() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => AddServiceScreen(petshopId: widget.petshop.id),
+        builder: (_) => AddServiceScreen(
+          petshopId: widget.petshop.id,
+          mitraType: widget.petshop.mitraType,
+        ),
       ),
     );
     if (saved == true) _load();
   }
 
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
+    );
+  }
+
   Future<void> _delete(PetshopService s) async {
+    final hasActive = await _service.serviceHasActiveBookings(s.id);
+    if (hasActive) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Tidak Bisa Dihapus'),
+            content: Text(
+                '"${s.name}" masih punya booking yang belum selesai. '
+                'Nonaktifkan dulu layanan ini, baru hapus setelah semua booking-nya kelar.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Oke, Mengerti')),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Layanan'),
         content: Text(
-            'Hapus "${s.name}"? Slot jadwal yang terkait juga ikut terhapus.'),
+            'Hapus "${s.name}"? Slot jadwal yang terkait juga ikut terhapus.\n\n'
+            'Kalau layanan ini sudah pernah dibooking, layanan hanya '
+            'dinonaktifkan supaya riwayat booking tetap aman.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -93,8 +139,34 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
       ),
     );
     if (ok != true) return;
-    await _service.deleteService(s.id);
-    _load();
+
+    try {
+      await _service.deleteService(s.id);
+      _load();
+    } on PostgrestException catch (e) {
+      if (e.code == '23503') {
+        // Foreign key: masih ada riwayat booking (dibatalkan/ditolak/
+        // kedaluwarsa/selesai) yang menunjuk ke slot layanan ini.
+        // Hapus permanen ditolak database, jadi cukup dinonaktifkan.
+        try {
+          if (s.isActive) {
+            await _service.toggleService(s.id, false);
+            _snack('"${s.name}" punya riwayat booking, jadi dinonaktifkan '
+                '(bukan dihapus) supaya riwayat tetap aman.');
+          } else {
+            _snack('"${s.name}" tidak bisa dihapus permanen karena punya '
+                'riwayat booking. Layanan ini sudah nonaktif.');
+          }
+          _load();
+        } catch (e2) {
+          _snack('Gagal menonaktifkan: $e2');
+        }
+      } else {
+        _snack('Gagal menghapus: $e');
+      }
+    } catch (e) {
+      _snack('Gagal menghapus: $e');
+    }
   }
 
   Future<void> _openSlots(PetshopService s) async {
@@ -108,7 +180,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.petshop,
+        backgroundColor: _info.color,
         onPressed: _openAddScreen,
         icon: const Icon(Icons.add),
         label: const Text('Layanan'),
@@ -133,19 +205,18 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                     Container(
                       width: 88,
                       height: 88,
-                      decoration: const BoxDecoration(
-                        color: AppColors.petshopSoft,
+                      decoration: BoxDecoration(
+                        color: _info.soft,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.content_cut_rounded,
-                          size: 36, color: AppColors.petshop),
+                      child: Icon(_info.icon, size: 36, color: _info.color),
                     ),
                     const SizedBox(height: 16),
                     Text('Belum ada layanan',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 8),
                     Text(
-                      'Tambahkan layanan seperti grooming atau\nvaksin lewat tombol di bawah',
+                      'Tambahkan layanan seperti ${_info.presets.take(2).map((e) => e.toLowerCase()).join(' atau ')}\nlewat tombol di bawah',
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
@@ -162,7 +233,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
               itemCount: list.length,
               itemBuilder: (context, i) {
                 final s = list[i];
-                final style = _styleFor(s.name);
+                final style = _styleFor(s.name, _info);
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
@@ -226,9 +297,13 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                s.durationMinutes != null
-                                    ? '${s.priceLabel} • ${s.durationMinutes} menit'
-                                    : s.priceLabel,
+                                [
+                                  s.priceLabel,
+                                  if (s.durationMinutes != null)
+                                    '${s.durationMinutes} menit',
+                                  if (_info.usesCapacity && s.capacity != null)
+                                    '${s.capacity} ${_info.capacityLabel.toLowerCase()}',
+                                ].join(' • '),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               const SizedBox(height: 10),

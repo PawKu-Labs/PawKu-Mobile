@@ -3,8 +3,8 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
-/// Sama kayak Step 3 di wizard pendaftaran, tapi bisa dibuka kapan
-/// aja lewat tab Profil buat mitra yang mau update jam bukanya.
+/// Sama kayak langkah Jam Operasional di wizard pendaftaran, tapi bisa
+/// dibuka kapan aja lewat tab Profil buat mitra yang mau update jam bukanya.
 class EditOperatingHoursScreen extends StatefulWidget {
   final Petshop petshop;
   const EditOperatingHoursScreen({super.key, required this.petshop});
@@ -51,7 +51,15 @@ class _EditOperatingHoursScreenState extends State<EditOperatingHoursScreen> {
   @override
   void initState() {
     super.initState();
-    _hours = List.generate(7, (i) => _HourEdit(dayOfWeek: i));
+    // Default 09:00-17:00 supaya hari tanpa data tidak tersimpan kosong.
+    _hours = List.generate(
+      7,
+      (i) => _HourEdit(
+        dayOfWeek: i,
+        openTime: const TimeOfDay(hour: 9, minute: 0),
+        closeTime: const TimeOfDay(hour: 17, minute: 0),
+      ),
+    );
     _load();
   }
 
@@ -79,21 +87,29 @@ class _EditOperatingHoursScreenState extends State<EditOperatingHoursScreen> {
   }
 
   Future<void> _save() async {
+    final models = _hours
+        .map((h) => OperatingHour(
+              dayOfWeek: h.dayOfWeek,
+              isClosed: h.isClosed,
+              is24h: h.is24h,
+              openTime: _formatTime(h.openTime),
+              closeTime: _formatTime(h.closeTime),
+            ))
+        .toList();
+
+    final error = OperatingHour.validateWeek(models);
+    if (error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
-      final models = _hours
-          .map((h) => OperatingHour(
-                dayOfWeek: h.dayOfWeek,
-                isClosed: h.isClosed,
-                is24h: h.is24h,
-                openTime: _formatTime(h.openTime),
-                closeTime: _formatTime(h.closeTime),
-              ))
-          .toList();
       await _service.upsertOperatingHours(widget.petshop.id, models);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Jam operasional disimpan')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Jam operasional disimpan (berlaku untuk jadwal baru)')));
         Navigator.of(context).pop(true);
       }
     } catch (e) {

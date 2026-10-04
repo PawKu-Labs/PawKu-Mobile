@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
-/// FR-26: laporan sederhana (jumlah booking, layanan terlaris)
+/// FR-26: laporan sederhana (booking hari ini, pendapatan, rating,
+/// layanan terlaris). Teks dan warna menyesuaikan jenis Mitra.
+///
+/// [onOpenBookings] dan [onOpenServices] opsional: kalau diisi, kartu
+/// "perlu ditindak" dan "belum ada layanan" bisa langsung pindah tab.
 class MitraHomeTab extends StatefulWidget {
   final Petshop petshop;
-  const MitraHomeTab({super.key, required this.petshop});
+  final VoidCallback? onOpenBookings;
+  final VoidCallback? onOpenServices;
+  const MitraHomeTab({
+    super.key,
+    required this.petshop,
+    this.onOpenBookings,
+    this.onOpenServices,
+  });
 
   @override
   State<MitraHomeTab> createState() => _MitraHomeTabState();
@@ -15,6 +27,8 @@ class MitraHomeTab extends StatefulWidget {
 class _MitraHomeTabState extends State<MitraHomeTab> {
   final _service = MitraService();
   late Future<MitraReport> _future;
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
   @override
   void initState() {
@@ -37,24 +51,65 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Gagal memuat: ${snapshot.error}'));
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Gagal memuat laporan: ${snapshot.error}',
+                      textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                      onPressed: _load, child: const Text('Coba lagi')),
+                ],
+              ),
+            ),
+          );
         }
         final r = snapshot.data!;
+        final info = _info;
 
         return RefreshIndicator(
           onRefresh: () async => _load(),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
             children: [
-              _GreetingBanner(petshop: widget.petshop),
-              const SizedBox(height: 24),
+              _HeaderBanner(petshop: widget.petshop, info: info),
+              const SizedBox(height: 16),
+              if (r.layananAktif == 0) ...[
+                _NudgeCard(
+                  icon: Icons.add_circle_outline_rounded,
+                  color: info.color,
+                  soft: info.soft,
+                  title: 'Belum ada layanan aktif',
+                  message:
+                      'Tambahkan layanan dulu supaya ${info.label} kamu bisa dibooking.',
+                  actionLabel: 'Tambah layanan',
+                  onTap: widget.onOpenServices,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (r.menunggu > 0) ...[
+                _NudgeCard(
+                  icon: Icons.notifications_active_rounded,
+                  color: AppColors.feeding,
+                  soft: AppColors.feedingSoft,
+                  title: '${r.menunggu} booking menunggu responsmu',
+                  message:
+                      'Terima atau tolak sebelum jadwalnya lewat, kalau tidak booking otomatis kedaluwarsa.',
+                  actionLabel: 'Lihat booking',
+                  onTap: widget.onOpenBookings,
+                ),
+                const SizedBox(height: 12),
+              ],
               Row(
                 children: [
                   Expanded(
                     child: _StatCard(
-                      label: 'Total Booking',
-                      value: '${r.totalBooking}',
-                      icon: Icons.receipt_long_rounded,
+                      label: 'Booking hari ini',
+                      value: '${r.bookingHariIni}',
+                      icon: Icons.today_rounded,
                       color: AppColors.booking,
                       softColor: AppColors.bookingSoft,
                     ),
@@ -69,6 +124,20 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       softColor: AppColors.feedingSoft,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatCard(
+                      label: info.inServiceLabel,
+                      value: '${r.dilayani}',
+                      icon: info.icon,
+                      color: info.color,
+                      softColor: info.soft,
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _StatCard(
@@ -81,115 +150,55 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _IncomeRatingCard(report: r),
               const SizedBox(height: 28),
-              Row(
-                children: [
-                  const Icon(Icons.local_fire_department_rounded,
-                      size: 18, color: AppColors.vaccine),
-                  const SizedBox(width: 6),
-                  Text('Layanan Terlaris',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                ],
+              _SectionTitle(
+                icon: Icons.event_available_rounded,
+                color: AppColors.booking,
+                text: 'Jadwal hari ini',
+              ),
+              const SizedBox(height: 14),
+              if (r.jadwalHariIni.isEmpty)
+                const _EmptyCard(
+                  icon: Icons.event_busy_rounded,
+                  message: 'Tidak ada jadwal aktif hari ini',
+                )
+              else
+                _SurfaceCard(
+                  child: Column(
+                    children: [
+                      for (int i = 0; i < r.jadwalHariIni.length && i < 5; i++)
+                        _TodayRow(
+                          booking: r.jadwalHariIni[i],
+                          isLast: i == r.jadwalHariIni.length - 1 || i == 4,
+                          inServiceLabel: info.inServiceLabel,
+                        ),
+                      if (r.jadwalHariIni.length > 5)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                            '+${r.jadwalHariIni.length - 5} jadwal lainnya di tab Booking',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 28),
+              _SectionTitle(
+                icon: Icons.local_fire_department_rounded,
+                color: AppColors.vaccine,
+                text: 'Layanan Terlaris',
               ),
               const SizedBox(height: 14),
               if (r.rincianPerLayanan.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: const BoxDecoration(
-                          color: AppColors.vaccineSoft,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.pets_rounded,
-                            size: 28, color: AppColors.vaccine),
-                      ),
-                      const SizedBox(height: 12),
-                      Text('Belum ada booking masuk nih',
-                          style: Theme.of(context).textTheme.bodyMedium),
-                    ],
-                  ),
+                const _EmptyCard(
+                  icon: Icons.pets_rounded,
+                  message: 'Belum ada booking masuk nih',
                 )
               else
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: r.rincianPerLayanan.map((entry) {
-                      final isTop = entry.key == r.layananTerlaris;
-                      final pct = r.totalBooking == 0
-                          ? 0.0
-                          : entry.value / r.totalBooking;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (isTop)
-                                  const Padding(
-                                    padding: EdgeInsets.only(right: 6),
-                                    child: Icon(Icons.star_rounded,
-                                        size: 16, color: AppColors.vaccine),
-                                  ),
-                                Expanded(
-                                  child: Text(entry.key,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13)),
-                                ),
-                                Text('${entry.value} booking',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: pct,
-                                minHeight: 8,
-                                backgroundColor: AppColors.dotInactive
-                                    .withValues(alpha: 0.5),
-                                valueColor: AlwaysStoppedAnimation(
-                                  isTop
-                                      ? AppColors.vaccine
-                                      : AppColors.booking,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
+                _SurfaceCard(child: _TopServices(report: r)),
               const SizedBox(height: 24),
               if (widget.petshop.status == 'approved')
                 Container(
@@ -213,7 +222,7 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Tokomu aktif dan sudah tampil di pencarian pemilik kucing',
+                          info.activeMessage,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ),
@@ -228,24 +237,26 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
   }
 }
 
-class _GreetingBanner extends StatelessWidget {
+class _HeaderBanner extends StatelessWidget {
   final Petshop petshop;
-  const _GreetingBanner({required this.petshop});
+  final MitraTypeInfo info;
+  const _HeaderBanner({required this.petshop, required this.info});
 
   @override
   Widget build(BuildContext context) {
+    final logo = petshop.logoUrl;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.petshopSoft, AppColors.petshopSoft.withValues(alpha: 0.5)],
+          colors: [info.soft, info.soft.withValues(alpha: 0.5)],
         ),
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.petshop.withValues(alpha: 0.08),
+            color: info.color.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -254,14 +265,21 @@ class _GreetingBanner extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 54,
-            height: 54,
+            width: 56,
+            height: 56,
+            clipBehavior: Clip.antiAlias,
             decoration: const BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.storefront_rounded,
-                color: AppColors.petshop, size: 27),
+            child: logo != null
+                ? Image.network(
+                    logo,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        Icon(info.icon, color: info.color, size: 28),
+                  )
+                : Icon(info.icon, color: info.color, size: 28),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -269,16 +287,371 @@ class _GreetingBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Halo, ${petshop.name}! 👋',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .headlineSmall
                         ?.copyWith(fontSize: 18)),
+                const SizedBox(height: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.8),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    info.brand,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: info.color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NudgeCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final Color soft;
+  final String title;
+  final String message;
+  final String actionLabel;
+  final VoidCallback? onTap;
+
+  const _NudgeCard({
+    required this.icon,
+    required this.color,
+    required this.soft,
+    required this.title,
+    required this.message,
+    required this.actionLabel,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 14)),
                 const SizedBox(height: 3),
-                Text('Ringkasan aktivitas tokomu hari ini',
+                Text(message, style: Theme.of(context).textTheme.bodyMedium),
+                if (onTap != null) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: onTap,
+                    child: Text(
+                      actionLabel,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IncomeRatingCard extends StatelessWidget {
+  final MitraReport report;
+  const _IncomeRatingCard({required this.report});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRating = report.avgRating != null && report.reviewCount > 0;
+    return _SurfaceCard(
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Pendapatan bulan ini',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    formatRupiah(report.pendapatanBulanIni),
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Total ${formatRupiah(report.pendapatanTotal)} • estimasi dari harga layanan yang selesai',
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 28, color: AppColors.divider),
+            Expanded(
+              flex: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Rating',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded,
+                          size: 22, color: AppColors.vaccine),
+                      const SizedBox(width: 4),
+                      Text(
+                        hasRating ? report.avgRating!.toStringAsFixed(1) : '-',
+                        style: const TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    hasRating
+                        ? '${report.reviewCount} ulasan'
+                        : 'Belum ada ulasan',
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayRow extends StatelessWidget {
+  final Booking booking;
+  final bool isLast;
+  final String inServiceLabel;
+  const _TodayRow({
+    required this.booking,
+    required this.isLast,
+    required this.inServiceLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final inService = booking.status == 'dilayani';
+    final color = inService
+        ? AppColors.bathing
+        : booking.status == 'dikonfirmasi'
+            ? AppColors.booking
+            : AppColors.feeding;
+    final statusText = inService ? inServiceLabel : booking.statusLabel;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 54,
+            child: Text(
+              booking.slotTime != null && booking.slotTime!.length >= 5
+                  ? booking.slotTime!.substring(0, 5)
+                  : '-',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${booking.catName ?? 'Kucing'} • #${booking.queueNumber ?? '-'}',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(booking.serviceName ?? 'Layanan',
                     style: Theme.of(context).textTheme.bodyMedium),
               ],
             ),
           ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              statusText,
+              style: TextStyle(
+                  fontSize: 10.5, fontWeight: FontWeight.w600, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopServices extends StatelessWidget {
+  final MitraReport report;
+  const _TopServices({required this.report});
+
+  @override
+  Widget build(BuildContext context) {
+    final total =
+        report.rincianPerLayanan.fold<int>(0, (a, e) => a + e.value);
+    return Column(
+      children: report.rincianPerLayanan.map((entry) {
+        final isTop = entry.key == report.layananTerlaris;
+        final pct = total == 0 ? 0.0 : entry.value / total;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (isTop)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 6),
+                      child: Icon(Icons.star_rounded,
+                          size: 16, color: AppColors.vaccine),
+                    ),
+                  Expanded(
+                    child: Text(entry.key,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 13)),
+                  ),
+                  Text('${entry.value} booking',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: pct,
+                  minHeight: 8,
+                  backgroundColor:
+                      AppColors.dotInactive.withValues(alpha: 0.5),
+                  valueColor: AlwaysStoppedAnimation(
+                    isTop ? AppColors.vaccine : AppColors.booking,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+  const _SectionTitle(
+      {required this.icon, required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 6),
+        Text(text, style: Theme.of(context).textTheme.headlineSmall),
+      ],
+    );
+  }
+}
+
+class _SurfaceCard extends StatelessWidget {
+  final Widget child;
+  const _SurfaceCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _EmptyCard extends StatelessWidget {
+  final IconData icon;
+  final String message;
+  const _EmptyCard({required this.icon, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return _SurfaceCard(
+      child: Column(
+        children: [
+          const SizedBox(height: 6),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: const BoxDecoration(
+              color: AppColors.vaccineSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 26, color: AppColors.vaccine),
+          ),
+          const SizedBox(height: 12),
+          Text(message, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 6),
         ],
       ),
     );
@@ -303,7 +676,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
       decoration: BoxDecoration(
         color: softColor,
         borderRadius: BorderRadius.circular(20),
@@ -315,26 +688,36 @@ class _StatCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
+      child: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 38,
+            height: 38,
             decoration: const BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: color, size: 19),
           ),
-          const SizedBox(height: 10),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.bold, color: color)),
-          const SizedBox(height: 3),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 10.5, color: AppColors.textSecondary),
-              textAlign: TextAlign.center),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(value,
+                    style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: color)),
+                const SizedBox(height: 2),
+                Text(label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 11, color: AppColors.textSecondary)),
+              ],
+            ),
+          ),
         ],
       ),
     );
