@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "245922642217",
+    "project_id": "pawku-c5a84",
+    "storage_bucket": "pawku-c5a84.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:245922642217:android:2fc7a6b5c1bfa258b79f38",
+        "android_client_info": {
+          "package_name": "com.example.pawku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwI3S_T5Kkz62w_forxpRVQF52p2hQF7U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
