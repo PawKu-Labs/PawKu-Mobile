@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -7,6 +6,7 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/utils/app_feedback.dart';
 import 'package:pawku/core/auth_gate.dart';
+import 'package:pawku/core/google_auth_service.dart';
 import 'package:pawku/features/auth/register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -17,11 +17,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  /// Redirect URL untuk login Google (harus sama dengan yang didaftarkan di
-  /// Supabase → Authentication → URL Configuration, AndroidManifest.xml,
-  /// dan Info.plist).
-  static const String _oauthRedirectUrl = 'io.pawku.app://login-callback/';
-
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -31,13 +26,20 @@ class _LoginScreenState extends State<LoginScreen> {
   StreamSubscription<AuthState>? _authSub;
   bool _hasNavigated = false;
 
+  /// True selama login manual (email / Google native) berjalan.
+  /// Saat itu event signedIn diabaikan oleh listener, supaya navigasi baru
+  /// terjadi SETELAH pengecekan is_active selesai.
+  bool _isManualAuthInProgress = false;
+
   @override
   void initState() {
     super.initState();
-    // Dengarkan perubahan auth: setelah login Google berhasil dan user
-    // kembali ke app lewat deep link, arahkan ke AuthGate.
+    // Listener ini sekarang hanya untuk jalur web (OAuth redirect), di mana
+    // app dimuat ulang dan login selesai di luar fungsi handler.
     _authSub = supabase.auth.onAuthStateChange.listen((data) {
-      if (data.event == AuthChangeEvent.signedIn) {
+      if (data.event == AuthChangeEvent.signedIn &&
+          !_isManualAuthInProgress &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
         _goToAuthGate();
       }
     });
@@ -51,14 +53,27 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  /// Pindah ke AuthGate satu kali saja (mencegah navigasi ganda karena
-  /// login email dan listener auth bisa terpicu bersamaan).
+  /// Pindah ke AuthGate satu kali saja (mencegah navigasi ganda).
   void _goToAuthGate() {
     if (!mounted || _hasNavigated) return;
     _hasNavigated = true;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const AuthGate()),
       (route) => false,
+    );
+  }
+
+  void _showDeactivatedSnackBar() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Akun kamu dinonaktifkan oleh Super Admin. '
+          'Hubungi admin untuk info lebih lanjut.',
+        ),
+        backgroundColor: AppColors.danger,
+        duration: Duration(seconds: 4),
+      ),
     );
   }
 
@@ -72,16 +87,15 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() => _isLoading = true);
+    _isManualAuthInProgress = true;
     try {
       await supabase.auth.signInWithPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
 
-      // Kredensial benar, tapi sebelum lanjut ke AuthGate, cek dulu
-      // apakah akunnya dinonaktifkan Super Admin. Kalau iya, sign-out
-      // lagi dan TETAP di layar login -- jangan sampai sempat ke-route
-      // kemana pun.
+      // Kredensial benar, tapi cek dulu apakah akunnya dinonaktifkan.
+      // Kalau iya, sign-out lagi dan TETAP di layar login.
       final userId = supabase.auth.currentUser?.id;
       if (userId != null) {
         final profile = await supabase
@@ -93,18 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
         if (!isActive) {
           await supabase.auth.signOut();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Akun kamu dinonaktifkan oleh Super Admin. '
-                  'Hubungi admin untuk info lebih lanjut.',
-                ),
-                backgroundColor: AppColors.danger,
-                duration: Duration(seconds: 4),
-              ),
-            );
-          }
+          _showDeactivatedSnackBar();
           return;
         }
       }
@@ -127,20 +130,30 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
+      _isManualAuthInProgress = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _handleGoogleLogin() async {
     setState(() => _isLoading = true);
+    _isManualAuthInProgress = true;
     try {
-      // Membuka browser untuk login Google. Setelah berhasil, user kembali
-      // ke app lewat deep link dan listener di initState akan mengarahkan
-      // ke AuthGate.
-      await supabase.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: kIsWeb ? null : _oauthRedirectUrl,
-      );
+      final result = await GoogleAuthService.signIn();
+
+      switch (result) {
+        case GoogleAuthResult.success:
+          _goToAuthGate();
+          break;
+        case GoogleAuthResult.deactivated:
+          _showDeactivatedSnackBar();
+          break;
+        case GoogleAuthResult.cancelled:
+        case GoogleAuthResult.redirected:
+          // cancelled: tidak melakukan apa-apa.
+          // redirected (web): ditangani listener setelah kembali dari Google.
+          break;
+      }
     } on AuthException catch (e) {
       if (mounted) {
         AppFeedback.showError(
@@ -158,6 +171,7 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } finally {
+      _isManualAuthInProgress = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -221,9 +235,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   validator: (value) {
                     final v = value?.trim() ?? '';
                     if (v.isEmpty) return 'Email wajib diisi';
-                    // Ditambah "+" di kelas karakter lokal -- tanpa ini,
-                    // email kayak nama+promo@gmail.com (valid & umum
-                    // dipakai buat filter Gmail) ketolak (WT-007).
+                    // "+" ditambahkan di kelas karakter lokal supaya email
+                    // seperti nama+promo@gmail.com tidak ditolak (WT-007).
                     final emailRegex = RegExp(
                       r'^[\w\.\-\+]+@([\w\-]+\.)+[\w\-]{2,4}$',
                     );
@@ -256,8 +269,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-                  // Login hanya perlu memastikan password tidak kosong.
-                  // Aturan kekuatan password hanya berlaku di halaman daftar.
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return 'Password wajib diisi';
