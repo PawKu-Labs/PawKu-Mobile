@@ -12,7 +12,44 @@
           "package_name": "com.example.pawku"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "245922642217-1b2o0un9jnf5pbs33m40cd3sod3el3q9.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.pawku",
+            "certificate_hash": "774f934abb27752c18da5ee821833a11b3c1a35c"
+          }
+        },
+        {
+          "client_id": "245922642217-8va7tcl2dltev71mdfnb40iqv0po1gk4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.pawku",
+            "certificate_hash": "27941211e242da4a56dd97ecf0c617ed932e9947"
+          }
+        },
+        {
+          "client_id": "245922642217-o10ark0mcploh3257grdvb42pt1r9hcs.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.pawku",
+            "certificate_hash": "4567e36cc3c08d85c9cce9274afabaa0bd06ebd6"
+          }
+        },
+        {
+          "client_id": "245922642217-s3uagr3butldtr4eahdbb850q76o21a1.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.pawku",
+            "certificate_hash": "67d7c613feb4cfe1f9a7d85fd6e8dd94f58e570d"
+          }
+        },
+        {
+          "client_id": "245922642217-is607qpr08r16a5t5aaukq3i9cbauh42.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDwI3S_T5Kkz62w_forxpRVQF52p2hQF7U"
@@ -20,7 +57,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "245922642217-is607qpr08r16a5t5aaukq3i9cbauh42.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "245922642217-oja6eue7p9oniu52vq9v5pngik8q2saj.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.pawku"
+              }
+            }
+          ]
         }
       }
     }
