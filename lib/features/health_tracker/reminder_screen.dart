@@ -467,8 +467,9 @@ class _ReminderScreenState extends State<ReminderScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        // ← teks diganti
-                        'Pengingat akan berbunyi tepat pada jamnya 🔔 '
+                        // ← diubah: teks tips
+                        'Alarm akan berbunyi sampai kamu menekan Matikan '
+                        '(maksimal 5 menit) 🔔 '
                         'Pastikan izin notifikasi dan alarm sudah diaktifkan.',
                         style: Theme.of(context)
                             .textTheme

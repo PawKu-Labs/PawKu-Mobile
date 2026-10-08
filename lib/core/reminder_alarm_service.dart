@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -6,14 +8,56 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:pawku/features/health_tracker/models/health_models.dart';
 
 /// Alarm terjadwal untuk pengingat makan/mandi/berat.
+/// Bunyi lagu pawku_song + getar berulang terus sampai user menekan
+/// "Matikan" (maksimal 5 menit, lalu berhenti otomatis).
 /// Terpisah dari NotificationService (FCM). Panggil init() SETELAH
-/// NotificationService.init(), karena plugin diinisialisasi di sana.
+/// NotificationService.init().
 class ReminderAlarmService {
   static final _plugin = FlutterLocalNotificationsPlugin();
 
-  // Ganti ID ini kalau suara diganti (suara channel tidak bisa diubah).
-  static const _channelId = 'pawku_alarm_v1';
+  // Ganti ID ini kalau suara/getar diubah (setelan channel tersimpan permanen).
+  static const _channelId = 'pawku_alarm_v4'; // ← diubah (v3 -> v4)
+  static const _channelName = 'Alarm Pengingat PawKu';
+  static const _channelDesc = 'Alarm makan, mandi, dan timbang berat';
   static const _idOffset = 100000; // pembeda dari notif FCM
+
+  // ← diubah: alarm berbunyi berulang sampai dimatikan, maksimal 5 menit.
+  static const _alarmTimeoutMs = 5 * 60 * 1000;
+
+  // ← diubah: pola pendek, diulang terus oleh sistem lewat flag insistent.
+  static final Int64List _vibration = Int64List.fromList([0, 800, 400]);
+
+  static AndroidNotificationDetails _androidDetails() {
+    return AndroidNotificationDetails(
+      _channelId,
+      _channelName,
+      channelDescription: _channelDesc,
+      importance: Importance.max,
+      priority: Priority.high,
+      category: AndroidNotificationCategory.alarm,
+      sound: const RawResourceAndroidNotificationSound('pawku_song'),
+      playSound: true,
+      enableVibration: true,
+      vibrationPattern: _vibration,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      icon: '@drawable/ic_notification',
+
+      // ← baru: perilaku alarm
+      additionalFlags:
+          Int32List.fromList(<int>[4]), // FLAG_INSISTENT: suara+getar berulang
+      ongoing: true, // tidak bisa digeser hilang
+      autoCancel: true, // ketuk notifikasi = alarm berhenti
+      timeoutAfter: _alarmTimeoutMs, // berhenti otomatis setelah 5 menit
+      actions: <AndroidNotificationAction>[
+        const AndroidNotificationAction(
+          'stop_alarm',
+          'Matikan',
+          cancelNotification: true, // menekan tombol = alarm langsung berhenti
+          showsUserInterface: false, // tidak membuka aplikasi
+        ),
+      ],
+    );
+  }
 
   static Future<void> init() async {
     tzdata.initializeTimeZones();
@@ -23,13 +67,15 @@ class ReminderAlarmService {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
-    await android?.createNotificationChannel(const AndroidNotificationChannel(
+    await android?.createNotificationChannel(AndroidNotificationChannel(
       _channelId,
-      'Alarm Pengingat PawKu',
-      description: 'Alarm makan, mandi, dan timbang berat',
+      _channelName,
+      description: _channelDesc,
       importance: Importance.max,
-      sound: RawResourceAndroidNotificationSound('pawku_song'),
+      sound: const RawResourceAndroidNotificationSound('pawku_song'),
       playSound: true,
+      enableVibration: true,
+      vibrationPattern: _vibration,
       audioAttributesUsage: AudioAttributesUsage.alarm,
     ));
 
@@ -64,27 +110,23 @@ class ReminderAlarmService {
     }
   }
 
-  static Future<void> _schedule(Reminder r, String catId, String catName) async {
+  static Future<void> _schedule(
+      Reminder r, String catId, String catName) async {
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    final canExact = await android?.canScheduleExactNotifications() ?? false;
+    final when = _nextTime(r.scheduledTime);
+    debugPrint('[Alarm] jadwal ${r.scheduledTime} -> $when | exact=$canExact');
+
     await _plugin.zonedSchedule(
       _idFor(r),
       _title(r.reminderType),
       'Untuk $catName',
-      _nextTime(r.scheduledTime),
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          'Alarm Pengingat PawKu',
-          channelDescription: 'Alarm makan, mandi, dan timbang berat',
-          importance: Importance.max,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.alarm,
-          sound: RawResourceAndroidNotificationSound('pawku_song'),
-          playSound: true,
-          audioAttributesUsage: AudioAttributesUsage.alarm,
-          icon: '@drawable/ic_notification',
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      when,
+      NotificationDetails(android: _androidDetails()),
+      androidScheduleMode: canExact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: r.repeatInterval == 'weekly'
           ? DateTimeComponents.dayOfWeekAndTime
           : DateTimeComponents.time,
@@ -103,29 +145,7 @@ class ReminderAlarmService {
     for (final r in list.where((r) => r.isActive)) {
       await _schedule(r, catId, catName);
     }
-    debugPrint('[Alarm] terjadwal: ${list.where((r) => r.isActive).length}');
-  }
-
-  /// Tes cepat: bunyi 1 menit dari sekarang.
-  static Future<void> testIn1Minute() async {
-    final t = tz.TZDateTime.now(tz.local).add(const Duration(minutes: 1));
-    await _plugin.zonedSchedule(
-      99999,
-      'Tes alarm PawKu 🐾',
-      'Kalau ini bunyi, setup sudah benar',
-      t,
-      const NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channelId,
-          'Alarm Pengingat PawKu',
-          importance: Importance.max,
-          priority: Priority.high,
-          sound: RawResourceAndroidNotificationSound('pawku_song'),
-          audioAttributesUsage: AudioAttributesUsage.alarm,
-          icon: '@drawable/ic_notification',
-        ),
-      ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-    );
+    final after = await _plugin.pendingNotificationRequests();
+    debugPrint('[Alarm] pending sekarang: ${after.length}');
   }
 }
