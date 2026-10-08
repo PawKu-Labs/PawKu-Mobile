@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
@@ -13,17 +14,55 @@ class CatFormScreen extends StatefulWidget {
   State<CatFormScreen> createState() => _CatFormScreenState();
 }
 
+const _kMonths = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/// Penanda khusus yang dikembalikan bottom sheet ras (bukan nama ras asli).
+const _kOther = '__other__';
+const _kClear = '__clear__';
+
+String _formatDate(DateTime d) => '${d.day} ${_kMonths[d.month - 1]} ${d.year}';
+
+String _ageText(DateTime b) {
+  final now = DateTime.now();
+  var m = (now.year - b.year) * 12 + now.month - b.month;
+  if (now.day < b.day) m--;
+  if (m < 1) return 'Baru lahir';
+  if (m < 12) return '$m bulan';
+  final y = m ~/ 12;
+  final r = m % 12;
+  return r == 0 ? '$y tahun' : '$y tahun $r bulan';
+}
+
 class _CatFormScreenState extends State<CatFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _catService = CatService();
   late final TextEditingController _nameController;
-  late final TextEditingController _breedController;
+  final _customBreedController = TextEditingController();
   DateTime? _birthDate;
   String _gender = 'jantan';
   bool _isNeutered = false;
   File? _pickedImage;
   String? _existingPhotoUrl;
   bool _isSaving = false;
+
+  // ----- Ras: dropdown dari tabel breed_weight_standards + input manual -----
+  List<String> _breeds = [];
+  bool _breedsLoading = true;
+  String? _breedValue; // ras terpilih dari daftar
+  bool _isOtherBreed = false; // true = user mengetik sendiri
 
   bool get _isEditing => widget.existingCat != null;
 
@@ -32,18 +71,70 @@ class _CatFormScreenState extends State<CatFormScreen> {
     super.initState();
     final cat = widget.existingCat;
     _nameController = TextEditingController(text: cat?.name ?? '');
-    _breedController = TextEditingController(text: cat?.breed ?? '');
+    _breedValue = cat?.breed;
     _birthDate = cat?.birthDate;
     _gender = cat?.gender ?? 'jantan';
     _isNeutered = cat?.isNeutered ?? false;
     _existingPhotoUrl = cat?.photoUrl;
+    _loadBreeds();
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _breedController.dispose();
+    _customBreedController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadBreeds() async {
+    try {
+      final res = await supabase
+          .from('breed_weight_standards')
+          .select('breed')
+          .order('breed');
+      final list = (res as List)
+          .map((e) => (e['breed'] as String?)?.trim() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _breeds = list;
+        _resolveExistingBreed();
+        _breedsLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _resolveExistingBreed();
+        _breedsLoading = false;
+      });
+    }
+  }
+
+  /// Kalau ras lama tidak ada di daftar, anggap sebagai input manual.
+  void _resolveExistingBreed() {
+    final current = _breedValue?.trim();
+    if (current == null || current.isEmpty) {
+      _breedValue = null;
+      return;
+    }
+    final match = _breeds.where((b) => b.toLowerCase() == current.toLowerCase());
+    if (match.isNotEmpty) {
+      _breedValue = match.first;
+      _isOtherBreed = false;
+    } else if (_breeds.isNotEmpty) {
+      _isOtherBreed = true;
+      _customBreedController.text = current;
+      _breedValue = null;
+    }
+  }
+
+  String? get _breedToSave {
+    if (_isOtherBreed) {
+      final t = _customBreedController.text.trim();
+      return t.isEmpty ? null : t;
+    }
+    return _breedValue;
   }
 
   Future<void> _pickImage() async {
@@ -58,6 +149,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
   }
 
   Future<void> _pickBirthDate() async {
+    FocusScope.of(context).unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: _birthDate ?? DateTime.now(),
@@ -67,7 +159,34 @@ class _CatFormScreenState extends State<CatFormScreen> {
     if (picked != null) setState(() => _birthDate = picked);
   }
 
+  Future<void> _openBreedPicker() async {
+    FocusScope.of(context).unfocus();
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _BreedSheet(
+        breeds: _breeds,
+        selected: _isOtherBreed ? _kOther : _breedValue,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result == _kOther) {
+        _isOtherBreed = true;
+      } else if (result == _kClear) {
+        _isOtherBreed = false;
+        _breedValue = null;
+        _customBreedController.clear();
+      } else {
+        _isOtherBreed = false;
+        _breedValue = result;
+      }
+    });
+  }
+
   Future<void> _handleSave() async {
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSaving = true);
@@ -80,9 +199,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
 
       final cat = Cat(
         name: _nameController.text.trim(),
-        breed: _breedController.text.trim().isEmpty
-            ? null
-            : _breedController.text.trim(),
+        breed: _breedToSave,
         birthDate: _birthDate,
         gender: _gender,
         isNeutered: _isNeutered,
@@ -145,135 +262,796 @@ class _CatFormScreenState extends State<CatFormScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Kucing' : 'Tambah Kucing'),
-        actions: [
-          if (_isEditing)
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _isSaving ? null : _handleDelete,
-            ),
+  // ---------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------
+  InputDecoration _decoration(String label, {String? hint, IconData? icon}) =>
+      InputDecoration(
+        labelText: label,
+        hintText: hint,
+        filled: true,
+        fillColor: AppColors.background,
+        prefixIcon: icon == null
+            ? null
+            : Icon(icon, size: 20, color: AppColors.textSecondary),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+        ),
+      );
+
+  /// Kartu section: ikon berwarna + judul ceria + isi.
+  Widget _card({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required Widget child,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.12),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(subtitle,
+                        style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    ImageProvider? image;
+    if (_pickedImage != null) {
+      image = FileImage(_pickedImage!);
+    } else if (_existingPhotoUrl != null) {
+      image = NetworkImage(_existingPhotoUrl!);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primary,
+            AppColors.primary.withValues(alpha: 0.7),
+          ],
+        ),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+      ),
+      child: Stack(
+        children: [
+          // Hiasan jejak kaki
+          Positioned(
+            left: 4,
+            top: 20,
+            child: Transform.rotate(
+              angle: -0.4,
+              child: Icon(Icons.pets_rounded,
+                  size: 38, color: Colors.white.withValues(alpha: 0.2)),
+            ),
+          ),
+          Positioned(
+            right: 8,
+            top: 4,
+            child: Transform.rotate(
+              angle: 0.5,
+              child: Icon(Icons.pets_rounded,
+                  size: 52, color: Colors.white.withValues(alpha: 0.18)),
+            ),
+          ),
+          Positioned(
+            right: 40,
+            bottom: 24,
+            child: Transform.rotate(
+              angle: -0.2,
+              child: Icon(Icons.favorite_rounded,
+                  size: 24, color: Colors.white.withValues(alpha: 0.3)),
+            ),
+          ),
+          Positioned(
+            left: 36,
+            bottom: 10,
+            child: Icon(Icons.star_rounded,
+                size: 22, color: Colors.white.withValues(alpha: 0.3)),
+          ),
+          Center(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: GestureDetector(
-                    onTap: _pickImage,
-                    child: CircleAvatar(
-                      radius: 56,
-                      backgroundColor: AppColors.dotInactive,
-                      backgroundImage: _pickedImage != null
-                          ? FileImage(_pickedImage!) as ImageProvider
-                          : (_existingPhotoUrl != null
-                              ? NetworkImage(_existingPhotoUrl!)
-                              : null),
-                      child: (_pickedImage == null && _existingPhotoUrl == null)
-                          ? const Icon(
-                              Icons.add_a_photo,
-                              color: AppColors.primary,
-                              size: 28,
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    'Ketuk foto buat ganti',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Kucing',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Nama wajib diisi' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _breedController,
-                  decoration: const InputDecoration(
-                    labelText: 'Ras (opsional)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: _pickBirthDate,
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Tanggal Lahir',
-                      border: OutlineInputBorder(),
-                    ),
-                    child: Text(
-                      _birthDate == null
-                          ? 'Pilih tanggal'
-                          : '${_birthDate!.day}/${_birthDate!.month}/${_birthDate!.year}',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                RadioGroup<String>(
-                  groupValue: _gender,
-                  onChanged: (v) => setState(() => _gender = v!),
-                  child: Row(
+                GestureDetector(
+                  onTap: _isSaving ? null : _pickImage,
+                  child: Stack(
                     children: [
-                      Expanded(
-                        child: RadioListTile<String>(
-                          title: const Text('Jantan'),
-                          value: 'jantan',
-                          contentPadding: EdgeInsets.zero,
+                      Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.15),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: CircleAvatar(
+                          radius: 58,
+                          backgroundColor: AppColors.primarySoft,
+                          backgroundImage: image,
+                          child: image == null
+                              ? const Icon(Icons.pets_rounded,
+                                  color: AppColors.primary, size: 44)
+                              : null,
                         ),
                       ),
-                      Expanded(
-                        child: RadioListTile<String>(
-                          title: const Text('Betina'),
-                          value: 'betina',
-                          contentPadding: EdgeInsets.zero,
+                      Positioned(
+                        right: 2,
+                        bottom: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.18),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(Icons.camera_alt_rounded,
+                              size: 18, color: AppColors.primary),
                         ),
                       ),
                     ],
                   ),
                 ),
-                SwitchListTile(
-                  title: const Text('Sudah Steril'),
-                  value: _isNeutered,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: (v) => setState(() => _isNeutered = v),
-                  contentPadding: EdgeInsets.zero,
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: _isSaving ? null : _handleSave,
-                  child: _isSaving
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(_isEditing ? 'Simpan Perubahan' : 'Tambah Kucing'),
+                const SizedBox(height: 12),
+                Text(
+                  image == null
+                      ? 'Pasang foto si manis yuk!'
+                      : 'Ketuk foto buat ganti',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
                 ),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBreedField() {
+    final String display;
+    if (_isOtherBreed) {
+      display = 'Lainnya (ketik sendiri)';
+    } else {
+      display = _breedValue ?? '';
+    }
+    final hasValue = display.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _isSaving ? null : _openBreedPicker,
+          child: InputDecorator(
+            decoration: _decoration('Ras (opsional)',
+                    icon: Icons.category_rounded)
+                .copyWith(
+              suffixIcon: _breedsLoading
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : const Icon(Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textSecondary),
+            ),
+            child: Text(
+              hasValue ? display : 'Pilih ras kucing',
+              style: TextStyle(
+                fontSize: 16,
+                color: hasValue ? null : AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (_isOtherBreed) ...[
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _customBreedController,
+            textCapitalization: TextCapitalization.words,
+            decoration: _decoration(
+              'Tulis ras kucingmu',
+              hint: 'Contoh: Peterbald, Campuran',
+              icon: Icons.edit_rounded,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBirthDateField() {
+    final hasDate = _birthDate != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _isSaving ? null : _pickBirthDate,
+          child: InputDecorator(
+            decoration: _decoration('Tanggal Lahir', icon: Icons.cake_rounded)
+                .copyWith(
+              suffixIcon: const Icon(Icons.calendar_month_rounded,
+                  size: 20, color: AppColors.textSecondary),
+            ),
+            child: Text(
+              hasDate ? _formatDate(_birthDate!) : 'Pilih tanggal',
+              style: TextStyle(
+                fontSize: 16,
+                color: hasDate ? null : AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ),
+        if (hasDate) ...[
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.vaccine.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.celebration_rounded,
+                      size: 16, color: AppColors.vaccine),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Umurnya ${_ageText(_birthDate!)}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.vaccine,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNeuteredTile() {
+    final color = AppColors.weightAccent;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: _isNeutered ? color.withValues(alpha: 0.12) : AppColors.background,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: _isNeutered ? color : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.verified_rounded,
+            size: 24,
+            color: _isNeutered ? color : AppColors.textSecondary,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Sudah Steril',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _isNeutered
+                      ? 'Siap jadi kucing sehat dan bahagia!'
+                      : 'Geser kalau sudah disteril',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: _isNeutered,
+            activeThumbColor: color,
+            onChanged: _isSaving ? null : (v) => setState(() => _isNeutered = v),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomBar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.07),
+            blurRadius: 18,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+          child: SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: const StadiumBorder(),
+              ),
+              onPressed: _isSaving ? null : _handleSave,
+              child: _isSaving
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.pets_rounded, size: 20),
+                        const SizedBox(width: 10),
+                        Text(
+                          _isEditing ? 'Simpan Perubahan' : 'Tambah Kucing',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Edit Kucing' : 'Tambah Kucing'),
+        actions: [
+          if (_isEditing)
+            IconButton(
+              tooltip: 'Hapus kucing',
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _isSaving ? null : _handleDelete,
+            ),
+        ],
+      ),
+      bottomNavigationBar: _buildBottomBar(),
+      body: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            children: [
+              _buildHeader(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+                child: Column(
+                  children: [
+                    _card(
+                      title: 'Kenalan dulu yuk!',
+                      subtitle: 'Siapa nama dan rasnya?',
+                      icon: Icons.emoji_emotions_rounded,
+                      color: AppColors.primary,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _nameController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: _decoration(
+                              'Nama Kucing',
+                              hint: 'Contoh: Mochi',
+                              icon: Icons.pets_rounded,
+                            ),
+                            validator: (v) => (v == null || v.trim().isEmpty)
+                                ? 'Nama wajib diisi'
+                                : null,
+                          ),
+                          const SizedBox(height: 12),
+                          _buildBreedField(),
+                        ],
+                      ),
+                    ),
+                    _card(
+                      title: 'Hari spesial',
+                      subtitle: 'Kapan si manis lahir?',
+                      icon: Icons.cake_rounded,
+                      color: AppColors.vaccine,
+                      child: _buildBirthDateField(),
+                    ),
+                    _card(
+                      title: 'Dia cowok atau cewek?',
+                      subtitle: 'Pilih jenis kelaminnya',
+                      icon: Icons.wc_rounded,
+                      color: AppColors.bathing,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _GenderCard(
+                              label: 'Jantan',
+                              icon: Icons.male_rounded,
+                              color: AppColors.bathing,
+                              selected: _gender == 'jantan',
+                              onTap: _isSaving
+                                  ? null
+                                  : () => setState(() => _gender = 'jantan'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _GenderCard(
+                              label: 'Betina',
+                              icon: Icons.female_rounded,
+                              color: AppColors.pregnancy,
+                              selected: _gender == 'betina',
+                              onTap: _isSaving
+                                  ? null
+                                  : () => setState(() => _gender = 'betina'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _card(
+                      title: 'Kesehatan',
+                      subtitle: 'Status sterilisasi',
+                      icon: Icons.favorite_rounded,
+                      color: AppColors.weightAccent,
+                      child: _buildNeuteredTile(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kartu pilihan jenis kelamin.
+class _GenderCard extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _GenderCard({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      decoration: BoxDecoration(
+        color: selected ? color.withValues(alpha: 0.14) : AppColors.background,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: selected ? color : Colors.transparent,
+          width: 2,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Column(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: selected ? color : Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 28,
+                    color: selected ? Colors.white : AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: selected ? color : null,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet pemilih ras: pencarian + daftar dari database + opsi
+/// "Lainnya" yang selalu terlihat di bawah.
+class _BreedSheet extends StatefulWidget {
+  final List<String> breeds;
+  final String? selected; // nama ras, _kOther, atau null
+
+  const _BreedSheet({required this.breeds, required this.selected});
+
+  @override
+  State<_BreedSheet> createState() => _BreedSheetState();
+}
+
+class _BreedSheetState extends State<_BreedSheet> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final filtered = widget.breeds
+        .where((b) => b.toLowerCase().contains(_query.toLowerCase()))
+        .toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: Container(
+        height: media.size.height * 0.75,
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 44,
+              height: 5,
+              decoration: BoxDecoration(
+                color: AppColors.dotInactive,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 4),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Pilih Ras Kucing',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                    ),
+                  ),
+                  if (widget.selected != null && widget.selected != _kOther)
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, _kClear),
+                      child: const Text('Kosongkan'),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: 'Cari ras...',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  filled: true,
+                  fillColor: AppColors.background,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          widget.breeds.isEmpty
+                              ? 'Daftar ras belum bisa dimuat.\nKamu bisa ketik sendiri di bawah.'
+                              : 'Ras tidak ditemukan.\nCoba "Lainnya" di bawah.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, i) {
+                        final b = filtered[i];
+                        final isSel = widget.selected == b;
+                        return ListTile(
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16)),
+                          tileColor: isSel
+                              ? AppColors.primary.withValues(alpha: 0.1)
+                              : null,
+                          leading: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primarySoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.pets_rounded,
+                                size: 18, color: AppColors.primary),
+                          ),
+                          title: Text(
+                            b,
+                            style: TextStyle(
+                              fontWeight:
+                                  isSel ? FontWeight.w800 : FontWeight.w600,
+                            ),
+                          ),
+                          trailing: isSel
+                              ? const Icon(Icons.check_circle_rounded,
+                                  color: AppColors.primary)
+                              : null,
+                          onTap: () => Navigator.pop(context, b),
+                        );
+                      },
+                    ),
+            ),
+            // Opsi manual: selalu terlihat di bawah
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 10,
+                    offset: const Offset(0, -3),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  tileColor: widget.selected == _kOther
+                      ? AppColors.primary.withValues(alpha: 0.1)
+                      : AppColors.background,
+                  leading: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.edit_rounded,
+                        size: 18, color: Colors.white),
+                  ),
+                  title: const Text('Lainnya (ketik sendiri)',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                  subtitle: const Text('Ras tidak ada di daftar'),
+                  onTap: () => Navigator.pop(context, _kOther),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

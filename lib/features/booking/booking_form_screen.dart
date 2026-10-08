@@ -115,104 +115,196 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     await showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => Dialog(
+        // Putih solid, tanpa tint bawaan Material supaya tidak "semu"
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        insetPadding:
+            const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [
-                    AppColors.success,
-                    AppColors.success.withValues(alpha: 0.7),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.success.withValues(alpha: 0.35),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Ikon centang beranimasi
+              Center(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.6, end: 1.0),
+                  duration: const Duration(milliseconds: 600),
+                  curve: Curves.elasticOut,
+                  builder: (_, value, child) =>
+                      Transform.scale(scale: value, child: child),
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: AppColors.success,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.success.withValues(alpha: 0.35),
+                            blurRadius: 14,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(Icons.check_rounded,
+                          size: 38, color: Colors.white),
+                    ),
                   ),
-                ],
+                ),
               ),
-              child: const Icon(Icons.check_rounded,
-                  size: 40, color: Colors.white),
-            ),
-            const SizedBox(height: 18),
-            Text('Booking Berhasil! 🎉',
-                style: Theme.of(ctx).textTheme.headlineSmall),
-            const SizedBox(height: 12),
-            if (queueNumber != null) ...[
+              const SizedBox(height: 18),
+              Text(
+                'Booking Berhasil!',
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Pesananmu sudah tercatat. Tunjukkan nomor antrian ini saat tiba.',
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 18),
+
+              // Nomor antrian
+              if (queueNumber != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.success.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'NOMOR ANTRIAN',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '#$queueNumber',
+                        style: const TextStyle(
+                          fontSize: 46,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // Rincian booking
               Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 24, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.divider),
                 ),
                 child: Column(
                   children: [
-                    Text('Nomor antrian kamu',
-                        style: Theme.of(ctx).textTheme.bodyMedium),
-                    Text(
-                      '#$queueNumber',
-                      style: const TextStyle(
-                        fontSize: 36,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
+                    _DialogInfoRow(
+                      icon: Icons.content_cut_rounded,
+                      label: 'Layanan',
+                      value: widget.service.name,
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _DialogInfoRow(
+                      icon: Icons.storefront_rounded,
+                      label: 'Tempat',
+                      value: widget.petshop.name,
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _DialogInfoRow(
+                      icon: Icons.event_rounded,
+                      label: 'Tanggal',
+                      value: _dateLabel(slot.date),
+                    ),
+                    Divider(height: 1, color: AppColors.divider),
+                    _DialogInfoRow(
+                      icon: Icons.schedule_rounded,
+                      label: 'Jam datang',
+                      value: slot.rangeLabel,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Status
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.hourglass_top_rounded,
+                        size: 18, color: AppColors.warning),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Menunggu konfirmasi petshop. Datang di rentang jam tersebut ya.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            Text(
-              '${widget.service.name} di ${widget.petshop.name}',
-              style: Theme.of(ctx).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${_dateLabel(slot.date)} • ${slot.rangeLabel}',
-              style: Theme.of(ctx)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Datang di rentang jam tersebut. Menunggu dikonfirmasi oleh petshop.',
-              style: Theme.of(ctx)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: AppColors.warning, fontSize: 11.5),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-        actions: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+              const SizedBox(height: 20),
+
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text(
+                    'Selesai',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
+                ),
               ),
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Asiap! 🐾'),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -691,6 +783,50 @@ class _SectionTitle extends StatelessWidget {
         const SizedBox(width: 6),
         Text(label, style: Theme.of(context).textTheme.headlineSmall),
       ],
+    );
+  }
+}
+
+/// Satu baris rincian di dialog sukses: ikon + label di kiri, nilai di kanan.
+class _DialogInfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  const _DialogInfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 17, color: AppColors.textSecondary),
+          ),
+          const SizedBox(width: 12),
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

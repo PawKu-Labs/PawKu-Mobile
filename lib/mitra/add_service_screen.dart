@@ -33,6 +33,9 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
 
   MitraTypeInfo get _info => mitraTypeInfo(widget.mitraType);
 
+  /// Hotel: harga per malam, kamar wajib diisi, tanpa durasi.
+  bool get _isHotel => widget.mitraType == 'PAW_HOTEL';
+
   String? _selectedPreset;
   int? _durationMinutes;
   bool _isSaving = false;
@@ -87,14 +90,23 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
     }
 
     int? capacity;
-    if (_info.usesCapacity && _capacityController.text.trim().isNotEmpty) {
-      capacity = int.tryParse(_capacityController.text.trim());
-      if (capacity == null || capacity <= 0) {
+    if (_info.usesCapacity) {
+      final raw = _capacityController.text.trim();
+      if (raw.isEmpty && _isHotel) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('${_info.capacityLabel} harus angka lebih dari 0')),
+          SnackBar(content: Text('${_info.capacityLabel} wajib diisi')),
         );
         return;
+      }
+      if (raw.isNotEmpty) {
+        capacity = int.tryParse(raw);
+        if (capacity == null || capacity <= 0) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+                content: Text('${_info.capacityLabel} harus angka lebih dari 0')),
+          );
+          return;
+        }
       }
     }
 
@@ -104,7 +116,7 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
         petshopId: widget.petshopId,
         name: name,
         price: price,
-        durationMinutes: _durationMinutes,
+        durationMinutes: _isHotel ? null : _durationMinutes,
         capacity: capacity,
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -193,9 +205,10 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                 TextFormField(
                   controller: _priceController,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Harga (Rp)',
-                    prefixIcon: Icon(Icons.payments_outlined),
+                  decoration: InputDecoration(
+                    labelText:
+                        _isHotel ? 'Harga per malam (Rp)' : 'Harga (Rp)',
+                    prefixIcon: const Icon(Icons.payments_outlined),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Harga wajib diisi'
@@ -207,11 +220,14 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                     controller: _capacityController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: '${_info.capacityLabel} (opsional)',
+                      labelText: _isHotel
+                          ? _info.capacityLabel
+                          : '${_info.capacityLabel} (opsional)',
                       prefixIcon: const Icon(Icons.meeting_room_outlined),
                     ),
                   ),
                 ],
+                if (!_isHotel) ...[
                 const SizedBox(height: 14),
                 Text('Durasi Layanan (opsional)',
                     style: Theme.of(context)
@@ -260,6 +276,7 @@ class _AddServiceScreenState extends State<AddServiceScreen> {
                     ),
                   ),
                 ),
+                ],
                 const SizedBox(height: 28),
                 ElevatedButton(
                   onPressed: _isSaving ? null : _save,

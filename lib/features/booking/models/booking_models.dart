@@ -20,6 +20,10 @@ class Petshop {
   final String? logoUrl;
   final List<String> galleryPhotoUrls;
   final String status;
+
+  /// Alasan penolakan dari Admin (kolom mitras.rejection_reason); hanya
+  /// terisi kalau status = 'rejected'.
+  final String? rejectionReason;
   final double? avgRating;
   final int reviewCount;
 
@@ -38,6 +42,7 @@ class Petshop {
     this.logoUrl,
     this.galleryPhotoUrls = const [],
     this.status = 'approved',
+    this.rejectionReason,
     this.avgRating,
     this.reviewCount = 0,
   });
@@ -59,6 +64,7 @@ class Petshop {
             ? List<String>.from(json['gallery_photo_urls'] as List)
             : const [],
         status: json['status'] as String? ?? 'approved',
+        rejectionReason: json['rejection_reason'] as String?,
       );
 
   /// Foto utama buat ditampilkan di kartu/list -- prioritaskan logo,
@@ -375,7 +381,7 @@ class Booking {
       case 'dikonfirmasi':
         return 'Dikonfirmasi';
       case 'dilayani':
-        return 'Sedang Dilayani';
+        return isStay ? 'Sedang Menginap' : 'Sedang Dilayani';
       case 'selesai':
         return 'Selesai';
       case 'dibatalkan':
@@ -396,6 +402,47 @@ class Booking {
 
   bool get canReview => status == 'selesai' && !hasReview;
   bool get canCancel => status == 'menunggu';
+
+  // ---------- Booking menginap (PAW_HOTEL) ----------
+  // Tidak punya slot; memakai tanggal check-in dan check-out.
+
+  bool get isStay => slotId.isEmpty && checkInAt != null && checkOutAt != null;
+
+  static DateTime _wibDay(DateTime t) {
+    final w = t.toUtc().add(const Duration(hours: 7));
+    return DateTime.utc(w.year, w.month, w.day);
+  }
+
+  /// Jumlah malam (selisih tanggal WIB check-in dan check-out).
+  int? get nights => !isStay
+      ? null
+      : _wibDay(checkOutAt!).difference(_wibDay(checkInAt!)).inDays;
+
+  /// Tanggal check-in dan check-out (WIB), untuk perbandingan per hari.
+  DateTime? get checkInDayWib => checkInAt == null ? null : _wibDay(checkInAt!);
+  DateTime? get checkOutDayWib =>
+      checkOutAt == null ? null : _wibDay(checkOutAt!);
+
+  /// "6 Okt – 9 Okt 2026 • 3 malam"
+  String? get stayLabel {
+    if (!isStay) return null;
+    const m = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    final a = checkInDayWib!;
+    final b = checkOutDayWib!;
+    final from = a.year == b.year
+        ? '${a.day} ${m[a.month - 1]}'
+        : '${a.day} ${m[a.month - 1]} ${a.year}';
+    return '$from – ${b.day} ${m[b.month - 1]} ${b.year} • ${nights ?? 0} malam';
+  }
+
+  /// Harga layanan; untuk booking menginap dikali jumlah malam
+  /// (harga layanan hotel dihitung per malam).
+  double? get estimatedTotal => servicePrice == null
+      ? null
+      : (isStay ? servicePrice! * (nights ?? 1) : servicePrice);
 }
 
 /// Ulasan sebuah petshop lengkap dengan info kucing, layanan, & nama

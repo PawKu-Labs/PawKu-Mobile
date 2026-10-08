@@ -93,6 +93,10 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
                   ),
                   const SizedBox(height: 24),
                   _ShopCard(name: widget.petshop.name, accent: accent),
+                  if (_isRejected) ...[
+                    const SizedBox(height: 16),
+                    _ReasonCard(reason: widget.petshop.rejectionReason),
+                  ],
                   const SizedBox(height: 16),
                   _ProgressCard(isRejected: _isRejected, accent: accent),
                   const SizedBox(height: 16),
@@ -258,6 +262,52 @@ class _ShopCard extends StatelessWidget {
   }
 }
 
+/// Alasan penolakan dari Admin. Pengajuan lama yang ditolak sebelum alasan
+/// dicatat tidak punya alasan, jadi ada teks cadangan.
+class _ReasonCard extends StatelessWidget {
+  final String? reason;
+  const _ReasonCard({required this.reason});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasReason = reason != null && reason!.trim().isNotEmpty;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.feedback_outlined,
+                  size: 18, color: AppColors.danger),
+              const SizedBox(width: 8),
+              Text(
+                hasReason ? 'Alasan dari Admin' : 'Alasan belum dicatat',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            hasReason
+                ? reason!.trim()
+                : 'Admin belum mencantumkan alasan untuk pengajuan ini. '
+                    'Hubungi Admin untuk informasi lebih lanjut.',
+            style: const TextStyle(fontSize: 13.5, height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Timeline 3 tahap: Terkirim -> Ditinjau -> Hasil.
 class _ProgressCard extends StatelessWidget {
   final bool isRejected;
@@ -282,7 +332,7 @@ class _ProgressCard extends StatelessWidget {
       _StepData(
         title: isRejected ? 'Ditolak' : 'Mitra aktif',
         subtitle: isRejected
-            ? 'Hubungi Admin untuk detailnya'
+            ? 'Lihat alasan di atas'
             : 'Dashboard mitra terbuka setelah disetujui',
         state: isRejected ? _StepState.failed : _StepState.upcoming,
       ),

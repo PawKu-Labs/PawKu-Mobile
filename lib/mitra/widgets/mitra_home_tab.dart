@@ -156,13 +156,15 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
               _SectionTitle(
                 icon: Icons.event_available_rounded,
                 color: AppColors.booking,
-                text: 'Jadwal hari ini',
+                text: info.code == 'PAW_HOTEL' ? 'Tamu hari ini' : 'Jadwal hari ini',
               ),
               const SizedBox(height: 14),
               if (r.jadwalHariIni.isEmpty)
-                const _EmptyCard(
+                _EmptyCard(
                   icon: Icons.event_busy_rounded,
-                  message: 'Tidak ada jadwal aktif hari ini',
+                  message: info.code == 'PAW_HOTEL'
+                      ? 'Tidak ada tamu menginap hari ini'
+                      : 'Tidak ada jadwal aktif hari ini',
                 )
               else
                 _SurfaceCard(
@@ -491,9 +493,11 @@ class _TodayRow extends StatelessWidget {
           SizedBox(
             width: 54,
             child: Text(
-              booking.slotTime != null && booking.slotTime!.length >= 5
-                  ? booking.slotTime!.substring(0, 5)
-                  : '-',
+              booking.isStay
+                  ? 'Inap'
+                  : booking.slotTime != null && booking.slotTime!.length >= 5
+                      ? booking.slotTime!.substring(0, 5)
+                      : '-',
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
           ),
@@ -507,7 +511,10 @@ class _TodayRow extends StatelessWidget {
                       fontWeight: FontWeight.w600, fontSize: 13),
                 ),
                 const SizedBox(height: 2),
-                Text(booking.serviceName ?? 'Layanan',
+                Text(
+                    booking.isStay
+                        ? '${booking.serviceName ?? 'Layanan'} • ${booking.stayLabel}'
+                        : booking.serviceName ?? 'Layanan',
                     style: Theme.of(context).textTheme.bodyMedium),
               ],
             ),

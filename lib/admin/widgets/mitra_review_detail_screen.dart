@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/admin/services/admin_service.dart';
+import 'package:pawku/admin/widgets/reject_reason_dialog.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
@@ -44,6 +45,7 @@ class _Detail {
 /// Halaman admin untuk meninjau satu pendaftaran Mitra secara lengkap:
 /// foto, identitas usaha, pemilik, deskripsi, aturan, lokasi, jam operasional,
 /// dan ringkasan kelengkapan -- baru setelah itu disetujui atau ditolak.
+/// Penolakan wajib disertai alasan yang nanti dibaca pemilik di aplikasinya.
 /// Mengembalikan `true` ke halaman sebelumnya kalau status berubah.
 class MitraReviewDetailScreen extends StatefulWidget {
   final String mitraId;
@@ -166,38 +168,44 @@ class _MitraReviewDetailScreenState extends State<MitraReviewDetailScreen> {
     }
   }
 
+  /// Menolak pendaftaran. Alasan wajib diisi lewat dialog, lalu disimpan
+  /// setelah status berubah jadi 'rejected' (trigger database mengosongkan
+  /// alasan kalau statusnya bukan 'rejected', jadi urutannya tidak boleh
+  /// dibalik).
   Future<void> _reject() async {
     final m = _data!.mitra;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Tolak Pendaftaran'),
-        content: Text('Tolak pendaftaran "${m.name}"? Data tetap tersimpan, '
-            'pemiliknya bisa menghubungi Admin untuk info lebih lanjut.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Tolak', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    final reason = await showRejectReasonDialog(context, mitraName: m.name);
+    if (reason == null) return;
+
     setState(() => _busy = true);
     try {
       await _admin.rejectPetshop(m.id);
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Gagal: $e')));
       }
+      return;
     }
+
+    String? reasonError;
+    try {
+      final res = await supabase
+          .from('mitras')
+          .update({'rejection_reason': reason})
+          .eq('id', m.id)
+          .select();
+      if ((res as List).isEmpty) reasonError = '0 baris berubah';
+    } catch (e) {
+      reasonError = '$e';
+    }
+    if (!mounted) return;
+    if (reasonError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Ditolak, tetapi alasan gagal disimpan: $reasonError')));
+    }
+    Navigator.of(context).pop(true);
   }
 
   void _openViewer(List<String> urls, int index) {
@@ -258,6 +266,32 @@ class _MitraReviewDetailScreenState extends State<MitraReviewDetailScreen> {
               _buildHeader(d, t),
               const SizedBox(height: 14),
               _buildStatusBanner(m.status),
+              if (m.status == 'rejected' &&
+                  (m.rejectionReason ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: AppColors.danger.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Alasan penolakan',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      const SizedBox(height: 4),
+                      SelectableText(m.rejectionReason!.trim(),
+                          style:
+                              const TextStyle(fontSize: 13.5, height: 1.45)),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 22),
               _section('KELENGKAPAN DATA', child: _buildChecklist(d)),
               _section('PEMILIK', child: _buildOwner(d)),

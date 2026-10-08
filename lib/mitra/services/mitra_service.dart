@@ -361,22 +361,36 @@ class MitraService {
     bool sameMonth(DateTime? d) =>
         d != null && d.year == now.year && d.month == now.month;
 
+    // Booking menginap tampil di "hari ini" selama hari ini ada di antara
+    // tanggal check-in dan check-out (termasuk hari check-out).
+    final todayDay = DateTime.utc(now.year, now.month, now.day);
+    bool stayToday(Booking b) {
+      final a = b.checkInDayWib;
+      final z = b.checkOutDayWib;
+      return a != null && z != null && !todayDay.isBefore(a) && !todayDay.isAfter(z);
+    }
+
     final selesaiList = bookings.where((b) => b.status == 'selesai').toList();
     final menunggu = bookings.where((b) => b.status == 'menunggu').length;
     final dilayani = bookings.where((b) => b.status == 'dilayani').length;
 
     // Booking hari ini yang masih berjalan, urut jam mulai.
     final hariIni = bookings
-        .where((b) => sameDay(b.slotDate) && b.isOngoing)
+        .where((b) =>
+            b.isOngoing && (b.isStay ? stayToday(b) : sameDay(b.slotDate)))
         .toList()
       ..sort((a, b) => (a.slotTime ?? '').compareTo(b.slotTime ?? ''));
 
     double pendapatanTotal = 0;
     double pendapatanBulanIni = 0;
     for (final b in selesaiList) {
-      final p = b.servicePrice ?? 0;
+      // Menginap: harga per malam x jumlah malam; lainnya: harga layanan.
+      final p = b.estimatedTotal ?? 0;
       pendapatanTotal += p;
-      if (sameMonth(b.slotDate ?? b.createdAt)) pendapatanBulanIni += p;
+      final when = b.slotDate ??
+          b.checkOutDayWib ??
+          b.createdAt;
+      if (sameMonth(when)) pendapatanBulanIni += p;
     }
 
     // Layanan terlaris: hanya hitung booking yang benar-benar jalan

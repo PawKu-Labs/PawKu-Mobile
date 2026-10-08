@@ -3,8 +3,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 
-/// FR-21, FR-22: riwayat booking + beri rating & ulasan
+/// FR-21, FR-22: riwayat booking + beri rating & ulasan.
+/// Booking layanan biasa menampilkan jadwal slot dan antrean; booking hotel
+/// (menginap) menampilkan tanggal check-in/check-out dan perkiraan total.
 class BookingHistoryScreen extends StatefulWidget {
   const BookingHistoryScreen({super.key});
 
@@ -57,14 +60,14 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     }
   }
 
-  IconData _statusIcon(String status) {
-    switch (status) {
+  IconData _statusIcon(Booking b) {
+    switch (b.status) {
       case 'menunggu':
         return Icons.hourglass_top_rounded;
       case 'dikonfirmasi':
         return Icons.verified_rounded;
       case 'dilayani':
-        return Icons.content_cut_rounded;
+        return b.isStay ? Icons.hotel_rounded : Icons.content_cut_rounded;
       case 'selesai':
         return Icons.check_circle_rounded;
       case 'ditolak':
@@ -248,6 +251,15 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     }
   }
 
+  /// Teks jadwal di kartu: rentang menginap untuk hotel, tanggal + jam slot
+  /// untuk layanan biasa.
+  String _scheduleText(Booking b) {
+    if (b.isStay) return b.stayLabel ?? 'Jadwal tidak tersedia';
+    if (b.slotDate == null) return 'Jadwal tidak tersedia';
+    return '${b.slotDate!.day} ${_months[b.slotDate!.month - 1]} ${b.slotDate!.year}'
+        '${b.slotRangeLabel != null ? ' • ${b.slotRangeLabel}' : ''}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -379,7 +391,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(_statusIcon(b.status),
+                                  Icon(_statusIcon(b),
                                       size: 12, color: color),
                                   const SizedBox(width: 4),
                                   Text(
@@ -400,21 +412,22 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            const Icon(Icons.event_outlined,
-                                size: 14, color: AppColors.textSecondary),
+                            Icon(
+                                b.isStay
+                                    ? Icons.hotel_rounded
+                                    : Icons.event_outlined,
+                                size: 14,
+                                color: AppColors.textSecondary),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                b.slotDate != null
-                                    ? '${b.slotDate!.day} ${_months[b.slotDate!.month - 1]} ${b.slotDate!.year}'
-                                        '${b.slotRangeLabel != null ? ' • ${b.slotRangeLabel}' : ''}'
-                                    : 'Jadwal tidak tersedia',
+                                _scheduleText(b),
                                 style: Theme.of(context).textTheme.bodyMedium,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 8),
-                            if (b.queueNumber != null)
+                            if (b.queueNumber != null && !b.isStay)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 4),
@@ -433,8 +446,29 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                               ),
                           ],
                         ),
-                        if (b.status == 'menunggu' ||
-                            b.status == 'dikonfirmasi') ...[
+                        // Booking menginap: perkiraan total (harga x malam).
+                        if (b.isStay && b.estimatedTotal != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              const Icon(Icons.payments_outlined,
+                                  size: 14, color: AppColors.textSecondary),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Perkiraan total ${formatRupiah(b.estimatedTotal!)} • bayar langsung ke mitra',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        // Posisi antrean hanya untuk layanan berslot.
+                        if (!b.isStay &&
+                            (b.status == 'menunggu' ||
+                                b.status == 'dikonfirmasi')) ...[
                           const SizedBox(height: 8),
                           FutureBuilder<int?>(
                             future: _service.getQueuePosition(b.id!),
@@ -476,7 +510,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  'Kedaluwarsa: tidak diproses petshop sampai jadwalnya berakhir.',
+                                  b.isStay
+                                      ? 'Kedaluwarsa: tidak dikonfirmasi mitra sampai waktu check-in.'
+                                      : 'Kedaluwarsa: tidak diproses petshop sampai jadwalnya berakhir.',
                                   style: Theme.of(context)
                                       .textTheme
                                       .bodyMedium,
