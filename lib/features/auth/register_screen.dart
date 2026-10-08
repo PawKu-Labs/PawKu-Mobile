@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/utils/app_feedback.dart';
+import 'package:pawku/core/auth_gate.dart';
+import 'package:pawku/core/google_auth_service.dart';
 import 'package:pawku/features/auth/otp_screen.dart';
 
 /// Satu aturan password beserta cara mengeceknya.
@@ -68,7 +70,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   /// Validasi password (hanya dipakai di halaman daftar).
-  /// Detail syarat ditampilkan lewat checklist di bawah field.
   String? _validatePassword(String? value) {
     if (value == null || value.isEmpty) {
       return 'Password wajib diisi';
@@ -138,38 +139,56 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _handleGoogleRegister() async {
     setState(() => _isLoading = true);
-
     try {
-      final result = await supabase.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'io.pawku.app://login-callback/',
-      );
+      // Bagi Supabase, daftar & login lewat Google itu sama:
+      // akun baru otomatis dibuat kalau belum ada.
+      final result = await GoogleAuthService.signIn();
 
-      debugPrint('OAuth started: $result');
+      if (!mounted) return;
+
+      switch (result) {
+        case GoogleAuthResult.success:
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const AuthGate()),
+            (route) => false,
+          );
+          break;
+        case GoogleAuthResult.deactivated:
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Akun kamu dinonaktifkan oleh Super Admin. '
+                'Hubungi admin untuk info lebih lanjut.',
+              ),
+              backgroundColor: AppColors.danger,
+              duration: Duration(seconds: 4),
+            ),
+          );
+          break;
+        case GoogleAuthResult.cancelled:
+        case GoogleAuthResult.redirected:
+          break;
+      }
     } on AuthException catch (e) {
       debugPrint('Google OAuth AuthException: ${e.message}');
-
       if (mounted) {
         AppFeedback.showError(
           context,
           title: 'Gagal Mendaftar dengan Google',
           message: AppFeedback.getErrorMessage(e),
         );
-
-        setState(() => _isLoading = false);
       }
     } catch (e) {
       debugPrint('Google OAuth Error: $e');
-
       if (mounted) {
         AppFeedback.showError(
           context,
           title: 'Gagal Mendaftar dengan Google',
           message: AppFeedback.getErrorMessage(e),
         );
-
-        setState(() => _isLoading = false);
       }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -262,8 +281,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         validator: (value) {
                           final v = value?.trim() ?? '';
                           if (v.isEmpty) return 'Email wajib diisi';
+                          // Samakan dengan login: izinkan "+" di bagian lokal.
                           final emailRegex = RegExp(
-                            r'^[\w\.\-]+@([\w\-]+\.)+[\w\-]{2,4}$',
+                            r'^[\w\.\-\+]+@([\w\-]+\.)+[\w\-]{2,4}$',
                           );
                           if (!emailRegex.hasMatch(v)) {
                             return 'Format email tidak valid';
