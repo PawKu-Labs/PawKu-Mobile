@@ -4,6 +4,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/booking_form_screen.dart';
+import 'package:pawku/features/booking/hotel_booking_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/widgets/location_map_picker.dart';
 
@@ -417,8 +418,10 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                       onTap: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) =>
-                                BookingFormScreen(petshop: p, service: s),
+                            // Hotel: booking menginap (tanggal), bukan slot jadwal.
+                            builder: (_) => p.mitraType == 'PAW_HOTEL'
+                                ? HotelBookingScreen(petshop: p, service: s)
+                                : BookingFormScreen(petshop: p, service: s),
                           ),
                         );
                         _load();
@@ -939,9 +942,11 @@ class _ServiceTile extends StatelessWidget {
         title: Text(service.name,
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-          service.durationMinutes != null
-              ? '${service.priceLabel} • ${service.durationMinutes} menit'
-              : service.priceLabel,
+          info.code == 'PAW_HOTEL'
+              ? '${service.priceLabel} / malam'
+              : service.durationMinutes != null
+                  ? '${service.priceLabel} • ${service.durationMinutes} menit'
+                  : service.priceLabel,
         ),
         trailing: Container(
           padding: const EdgeInsets.all(4),

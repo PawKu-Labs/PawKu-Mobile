@@ -12,19 +12,25 @@ import 'package:pawku/features/health_tracker/vaccine_screen.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
+import 'package:pawku/features/booking/petshop_detail_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
+import 'package:pawku/mitra/create_mitra_wizard_screen.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/petshop_gate.dart';
 import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
 
 class HomeTab extends StatefulWidget {
-  const HomeTab({super.key});
+  /// Dipanggil saat banner status Mitra diketuk -- HomeScreen memakainya
+  /// untuk pindah ke tab Mitra. Kalau null, jatuh ke PetshopGate seperti dulu.
+  final VoidCallback? onOpenMitraTab;
+  const HomeTab({super.key, this.onOpenMitraTab});
 
   @override
-  State<HomeTab> createState() => _HomeTabState();
+  State<HomeTab> createState() => HomeTabState();
 }
 
-class _HomeTabState extends State<HomeTab> {
+class HomeTabState extends State<HomeTab> {
   final _catService = CatService();
   final _healthService = HealthService();
   final _bookingService = BookingService();
@@ -36,6 +42,9 @@ class _HomeTabState extends State<HomeTab> {
     super.initState();
     _loadData();
   }
+
+  /// Dipanggil HomeScreen saat data Mitra berubah dari tab lain.
+  void refresh() => _loadData();
 
   void _loadData() {
     setState(() {
@@ -61,10 +70,11 @@ class _HomeTabState extends State<HomeTab> {
     final lastBooking = await _bookingService.getLatestBooking();
     final shops = await _bookingService.searchPetshops();
 
-    // Kartu ajakan jadi Mitra hanya untuk yang belum punya Mitra.
-    var hasMitra = false;
+    // Mitra milik akun ini: dipakai untuk pemberitahuan status pendaftaran
+    // dan untuk memilih bentuk ajakan jadi Mitra.
+    var mitras = const <Petshop>[];
     try {
-      hasMitra = (await MitraService().getMyMitras()).isNotEmpty;
+      mitras = await MitraService().getMyMitras();
     } catch (_) {
       // Gagal cek Mitra jangan sampai merusak Beranda.
     }
@@ -75,7 +85,7 @@ class _HomeTabState extends State<HomeTab> {
         cats: const [],
         lastBooking: lastBooking,
         petshops: shops,
-        hasMitra: hasMitra,
+        mitras: mitras,
       );
     }
 
@@ -94,7 +104,7 @@ class _HomeTabState extends State<HomeTab> {
       latestWeight: latest,
       lastBooking: lastBooking,
       petshops: shops,
-      hasMitra: hasMitra,
+      mitras: mitras,
     );
   }
 
@@ -102,6 +112,36 @@ class _HomeTabState extends State<HomeTab> {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => screen));
     _loadData();
+  }
+
+  /// Daftar usaha lain: langsung ke wizard (alamat tidak disalin, jam bisa).
+  Future<void> _registerAnotherMitra(List<Petshop> mitras) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => CreateMitraWizardScreen(
+          prefillFrom: mitras.isEmpty ? null : mitras.first,
+          onSubmitted: () => Navigator.of(ctx).pop(),
+        ),
+      ),
+    );
+    _loadData();
+  }
+
+  /// Pemberitahuan status pendaftaran Mitra (menunggu / ditolak).
+  List<Widget> _buildMitraNotices(List<Petshop> mitras) {
+    final notices = mitras
+        .where((m) => m.status == 'pending' || m.status == 'rejected')
+        .take(3)
+        .toList();
+    if (notices.isEmpty) return const [];
+    return [
+      const SizedBox(height: 14),
+      for (final m in notices)
+        _MitraNoticeBanner(
+          mitra: m,
+          onTap: widget.onOpenMitraTab ?? () => _go(const PetshopGate()),
+        ),
+    ];
   }
 
   Color _statusColor(ObesityStatus s) {
@@ -142,6 +182,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: 4),
               Text('Yuk rawat paw-mu hari ini',
                   style: Theme.of(context).textTheme.bodyMedium),
+              ..._buildMitraNotices(data.mitras),
               const SizedBox(height: 18),
 
               if (!hasCats)
@@ -159,6 +200,17 @@ class _HomeTabState extends State<HomeTab> {
                     _loadData();
                   },
                   onTapCat: (cat) => _go(HealthDetailScreen(cat: cat)),
+                ),
+
+              // Ajakan jadi Mitra, tepat di atas "Hari ini": kartu penuh
+              // untuk yang belum punya Mitra, versi ringkas ("Punya usaha
+              // lain?") untuk yang sudah punya.
+              const SizedBox(height: 20),
+              if (data.mitras.isEmpty)
+                MitraPromoCard(onTap: () => _go(const PetshopGate()))
+              else
+                _MitraPromoStrip(
+                  onTap: () => _registerAnotherMitra(data.mitras),
                 ),
 
               if (hasCats) ...[
@@ -246,14 +298,6 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ],
 
-              // Ajakan jadi Mitra -- hanya untuk pengguna yang belum punya Mitra.
-              // Mau dipindah ke bawah halaman? Pindahkan blok ini ke setelah
-              // bagian "Pet center terdekat".
-              if (!data.hasMitra) ...[
-                const SizedBox(height: 24),
-                MitraPromoCard(onTap: () => _go(const PetshopGate())),
-              ],
-
               const SizedBox(height: 24),
               Text('Aktivitas Terakhir',
                   style: Theme.of(context).textTheme.headlineSmall),
@@ -283,7 +327,8 @@ class _HomeTabState extends State<HomeTab> {
                 ...data.petshops.take(2).map(
                       (shop) => _PetshopMiniCard(
                         petshop: shop,
-                        onTap: () => _go(const PetshopListScreen()),
+                        // Langsung ke halaman detail toko, bukan ke daftar.
+                        onTap: () => _go(PetshopDetailScreen(petshop: shop)),
                       ),
                     ),
                 const SizedBox(height: 4),
@@ -311,7 +356,7 @@ class _HomeData {
   final WeightLog? latestWeight;
   final Booking? lastBooking;
   final List<Petshop> petshops;
-  final bool hasMitra;
+  final List<Petshop> mitras;
 
   _HomeData({
     required this.username,
@@ -321,8 +366,92 @@ class _HomeData {
     this.latestWeight,
     this.lastBooking,
     this.petshops = const [],
-    this.hasMitra = false,
+    this.mitras = const [],
   });
+}
+
+/// Pemberitahuan status pendaftaran Mitra di Beranda (hanya info + pintasan).
+class _MitraNoticeBanner extends StatelessWidget {
+  final Petshop mitra;
+  final VoidCallback onTap;
+  const _MitraNoticeBanner({required this.mitra, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final rejected = mitra.status == 'rejected';
+    final color = rejected ? AppColors.danger : AppColors.warning;
+    final type = mitraTypeInfo(mitra.mitraType);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    rejected
+                        ? Icons.cancel_rounded
+                        : Icons.hourglass_top_rounded,
+                    color: color,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        rejected
+                            ? 'Pengajuan Mitra ditolak'
+                            : 'Pengajuan Mitra sedang diproses',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        rejected
+                            ? (mitra.rejectionReason?.trim().isNotEmpty == true
+                                ? '${mitra.name} — ${mitra.rejectionReason!.trim()}'
+                                : '${mitra.name} — ketuk untuk detail')
+                            : '${mitra.name} • ${type.label} — menunggu '
+                                'persetujuan Admin',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: color),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LastBookingCard extends StatelessWidget {
@@ -398,6 +527,8 @@ class _LastBookingCard extends StatelessWidget {
   }
 }
 
+/// Kartu toko di "Pet center terdekat": foto toko (logo -> galeri), dengan
+/// ikon sesuai jenis Mitra hanya sebagai cadangan kalau tidak ada foto.
 class _PetshopMiniCard extends StatelessWidget {
   final Petshop petshop;
   final VoidCallback onTap;
@@ -405,56 +536,93 @@ class _PetshopMiniCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final info = mitraTypeInfo(petshop.mitraType);
+    final img = petshop.displayImageUrl;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: AppColors.petshopSoft,
-                  borderRadius: BorderRadius.circular(10),
-                  image: petshop.photoUrl != null
-                      ? DecorationImage(
-                          image: NetworkImage(petshop.photoUrl!),
-                          fit: BoxFit.cover)
-                      : null,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: img != null
+                      ? Image.network(
+                          img,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _fallback(info),
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null ? child : _fallback(info),
+                        )
+                      : _fallback(info),
                 ),
-                child: petshop.photoUrl == null
-                    ? const Icon(Icons.storefront_outlined,
-                        size: 20, color: AppColors.petshop)
-                    : null,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(petshop.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14)),
-                    if (petshop.address != null)
-                      Text(petshop.address!,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis),
+                            fontWeight: FontWeight.bold, fontSize: 14.5)),
+                    const SizedBox(height: 3),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: info.color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        info.label,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: info.color,
+                        ),
+                      ),
+                    ),
+                    if (petshop.address != null) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_rounded,
+                              size: 12, color: AppColors.textSecondary),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(petshop.address!,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right,
-                  color: AppColors.textSecondary),
+              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
             ],
           ),
         ),
       ),
     );
   }
+
+  Widget _fallback(MitraTypeInfo info) => Container(
+        color: info.soft,
+        alignment: Alignment.center,
+        child: Icon(info.icon, size: 26, color: info.color),
+      );
 }
 
 // Kartu identitas kucing di Home — sebelumnya cuma Card polos
@@ -823,6 +991,94 @@ class _EmptyStateTile extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Versi ringkas ajakan jadi Mitra untuk pengguna yang SUDAH punya Mitra.
+/// Sengaja ditaruh di file ini (bukan di mitra_promo_card.dart) supaya
+/// Beranda tidak bergantung pada versi file promo yang terpasang.
+class _MitraPromoStrip extends StatelessWidget {
+  final VoidCallback onTap;
+  const _MitraPromoStrip({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primary, const Color(0xFF9775FA)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(Icons.add_business_rounded,
+                      color: Colors.white, size: 24),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Punya usaha lain?',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Daftarkan Mitra baru — alamat & jam bisa berbeda.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.arrow_forward_rounded,
+                      size: 19, color: AppColors.primary),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pawku/core/supabase_client.dart';
@@ -7,7 +8,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
-import 'package:pawku/mitra/widgets/location_map_picker.dart';
+import 'package:pawku/mitra/widgets/map_picker_page.dart';
 
 /// Batas foto galeri (sama dengan constraint database mitras_gallery_max_10).
 const int kMaxGalleryPhotos = 10;
@@ -88,7 +89,6 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
   LatLng? _pickedLocation;
-  final int _mapKey = 0;
 
   // ----- Step 3 -----
   final List<_HourInput> _hours =
@@ -169,12 +169,12 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   bool _validateStep2() {
-    if (_addressController.text.trim().isEmpty) {
-      _showError('Alamat lengkap wajib diisi');
-      return false;
-    }
     if (_pickedLocation == null) {
       _showError('Pilih titik lokasi di peta dulu');
+      return false;
+    }
+    if (_addressController.text.trim().isEmpty) {
+      _showError('Alamat lengkap wajib diisi');
       return false;
     }
     return true;
@@ -746,14 +746,139 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   // ----- Step 2: lokasi -----
+
+  /// Buka peta full-screen. Setelah user menekan "Pilih Lokasi Ini",
+  /// alamat, provinsi, kota, kecamatan, dan koordinat terisi otomatis.
+  /// Field yang tidak berhasil ditemukan geocoder dibiarkan apa adanya
+  /// supaya isian manual user tidak terhapus.
+  Future<void> _openMapPicker() async {
+    FocusScope.of(context).unfocus();
+    final accent = _type?.color ?? AppColors.primary;
+    final result = await Navigator.of(context).push<PickedPlace>(
+      MaterialPageRoute(
+        builder: (_) =>
+            MapPickerPage(initial: _pickedLocation, accent: accent),
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    void fill(TextEditingController c, String v) {
+      if (v.trim().isNotEmpty) c.text = v.trim();
+    }
+
+    setState(() {
+      _pickedLocation = result.latLng;
+      fill(_addressController, result.address);
+      fill(_provinceController, result.province);
+      fill(_cityController, result.city);
+      fill(_districtController, result.district);
+    });
+  }
+
+  Widget _buildMapPreview(Color accent) {
+    final hasPin = _pickedLocation != null;
+    return GestureDetector(
+      onTap: _openMapPicker,
+      child: Container(
+        height: 200,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: hasPin ? accent : AppColors.divider,
+            width: hasPin ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              child: FlutterMap(
+                key: ValueKey(_pickedLocation),
+                options: MapOptions(
+                  initialCenter:
+                      _pickedLocation ?? const LatLng(1.1301, 104.0529),
+                  initialZoom: hasPin ? 16 : 12,
+                  interactionOptions:
+                      const InteractionOptions(flags: InteractiveFlag.none),
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.pawku.app',
+                  ),
+                ],
+              ),
+            ),
+            if (hasPin)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 38),
+                  child:
+                      Icon(Icons.location_on_rounded, size: 40, color: accent),
+                ),
+              ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.edit_location_alt_rounded,
+                        size: 18, color: Colors.white),
+                    const SizedBox(width: 8),
+                    Text(
+                      hasPin ? 'Ubah titik lokasi' : 'Pilih lokasi di peta',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              right: 6,
+              top: 6,
+              child: IgnorePointer(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  color: Colors.white.withValues(alpha: 0.85),
+                  child: const Text(
+                    '© OpenStreetMap contributors',
+                    style: TextStyle(fontSize: 8, color: Colors.black54),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildStep2() {
     final t = _type ?? MitraType.shop;
+    final accent = t.color;
+    final hasPin = _pickedLocation != null;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionTitle('ALAMAT'),
+          _sectionTitle('ALAMAT LENGKAP'),
           if (widget.prefillFrom != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -765,11 +890,45 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
           TextField(
             controller: _addressController,
             maxLines: 2,
-            decoration: _decoration('Alamat Lengkap'),
+            textCapitalization: TextCapitalization.words,
+            decoration: _decoration(
+              'Alamat Lengkap',
+              hint: 'Terisi otomatis dari peta, boleh kamu edit',
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 24),
+          _sectionTitle('TITIK LOKASI',
+              trailing: hasPin ? 'Sudah dipilih' : null),
+          _buildMapPreview(accent),
+          if (hasPin)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.my_location_rounded, size: 14, color: accent),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${_pickedLocation!.latitude.toStringAsFixed(6)}, '
+                    '${_pickedLocation!.longitude.toStringAsFixed(6)}',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          _InfoBox(
+            icon: Icons.info_rounded,
+            color: AppColors.bathing,
+            background: AppColors.bathingSoft,
+            text: 'Penting buat fitur "cari terdekat". Tap peta, lalu geser '
+                'sampai pin pas di lokasi ${t.businessWord}mu. Alamat dan '
+                'wilayah di bawah akan terisi otomatis.',
+          ),
+          const SizedBox(height: 24),
+          _sectionTitle('WILAYAH'),
           TextField(
             controller: _provinceController,
+            textCapitalization: TextCapitalization.words,
             decoration: _decoration('Provinsi'),
           ),
           const SizedBox(height: 12),
@@ -778,6 +937,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
               Expanded(
                 child: TextField(
                   controller: _cityController,
+                  textCapitalization: TextCapitalization.words,
                   decoration: _decoration('Kota'),
                 ),
               ),
@@ -785,30 +945,11 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
               Expanded(
                 child: TextField(
                   controller: _districtController,
+                  textCapitalization: TextCapitalization.words,
                   decoration: _decoration('Kecamatan'),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 24),
-          _sectionTitle('TITIK KOORDINAT'),
-          _InfoBox(
-            icon: Icons.info_rounded,
-            color: AppColors.bathing,
-            background: AppColors.bathingSoft,
-            text: 'Penting buat fitur "cari terdekat" — tap di peta buat '
-                'naro pin persis di lokasi ${t.businessWord}mu.',
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: LocationMapPicker(
-              key: ValueKey(_mapKey),
-              initialLat: _pickedLocation?.latitude,
-              initialLng: _pickedLocation?.longitude,
-              onLocationSelected: (latLng) =>
-                  setState(() => _pickedLocation = latLng),
-            ),
           ),
         ],
       ),

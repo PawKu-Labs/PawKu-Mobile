@@ -4,43 +4,33 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/cat_profile/cat_list_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
-import 'package:pawku/features/booking/models/booking_models.dart';
-import 'package:pawku/mitra/services/mitra_service.dart';
-import 'package:pawku/mitra/petshop_gate.dart';
+import 'package:pawku/features/account/edit_profile_screen.dart';
 
+/// Tab Profil: identitas akun dan pintasan data pribadi.
+/// Mitra pindah ke tab Mitra; Keluar dan pengaturan pindah ke tab Pengaturan.
 class ProfileTab extends StatefulWidget {
-  const ProfileTab({super.key});
+  /// Dipanggil setelah profil berhasil diubah, supaya Beranda (yang
+  /// menyapa pakai username) ikut menyegarkan diri.
+  final VoidCallback? onChanged;
+  const ProfileTab({super.key, this.onChanged});
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
 }
 
 class _ProfileTabState extends State<ProfileTab> {
-  final _mitraService = MitraService();
-  late Future<_ProfileData> _profileFuture;
+  late Future<Map<String, dynamic>?> _profileFuture;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _profileFuture = _fetchData();
   }
 
-  void _load() {
-    setState(() {
-      _profileFuture = _fetchData();
-    });
-  }
-
-  Future<_ProfileData> _fetchData() async {
+  Future<Map<String, dynamic>?> _fetchData() async {
     final userId = supabase.auth.currentUser?.id;
-    if (userId == null) return _ProfileData(profile: null, mitras: const []);
-    final profile = await supabase
-        .from('profiles')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
-    final mitras = await _mitraService.getMyMitras();
-    return _ProfileData(profile: profile, mitras: mitras);
+    if (userId == null) return null;
+    return supabase.from('profiles').select().eq('id', userId).maybeSingle();
   }
 
   String _roleLabel(String? role) {
@@ -58,30 +48,14 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
-  Future<void> _handleLogout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Keluar'),
-        content: const Text('Yakin mau keluar dari akun ini?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Keluar', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
+  Future<void> _openEditProfile() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const EditProfileScreen()),
     );
-    if (confirm != true) return;
-
-    await supabase.auth.signOut();
-    if (mounted) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
-    }
+    if (!mounted) return;
+    // Foto profil tersimpan sendiri tanpa tombol Simpan, jadi selalu segarkan.
+    setState(() => _profileFuture = _fetchData());
+    if (changed == true) widget.onChanged?.call();
   }
 
   void _showComingSoon(String fitur) {
@@ -90,62 +64,15 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Future<void> _openMitraGate() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const PetshopGate()),
-    );
-    _load();
-  }
-
-  /// Menu Mitra di Profil: judul, warna, dan subtitle berubah sesuai jumlah
-  /// dan status Mitra milik akun ini (tabel mitras), bukan teks statis.
-  _MenuItemData _buildMitraMenuItem(List<Petshop> mitras) {
-    if (mitras.isEmpty) {
-      return _MenuItemData(
-        icon: Icons.storefront_outlined,
-        title: 'Daftar Jadi Mitra',
-        subtitle: 'Punya usaha untuk kucing? Gabung di PawKu',
-        color: const Color(0xFFE64980),
-        onTap: _openMitraGate,
-      );
-    }
-
-    final pending = mitras.where((m) => m.status == 'pending').length;
-    final approved = mitras.where((m) => m.status == 'approved').length;
-    final rejected = mitras.where((m) => m.status == 'rejected').length;
-
-    late String subtitle;
-    late Color color;
-    if (pending > 0) {
-      subtitle = '$pending menunggu persetujuan Admin';
-      color = const Color(0xFFF59F00); // amber, senada sama Riwayat Booking
-    } else if (approved == 0 && rejected > 0) {
-      subtitle = 'Pendaftaran ditolak Admin';
-      color = const Color(0xFFE03131); // merah tegas
-    } else {
-      subtitle = '$approved aktif — ketuk buat kelola';
-      color = const Color(0xFF12B886); // teal, senada sama Cari Petshop
-    }
-
-    return _MenuItemData(
-      icon: Icons.storefront,
-      title: 'Mitra Saya (${mitras.length})',
-      subtitle: subtitle,
-      color: color,
-      onTap: _openMitraGate,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<_ProfileData>(
+    return FutureBuilder<Map<String, dynamic>?>(
       future: _profileFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        final profile = snapshot.data?.profile;
-        final mitras = snapshot.data?.mitras ?? const <Petshop>[];
+        final profile = snapshot.data;
         final email = supabase.auth.currentUser?.email ?? '-';
         final avatarUrl = profile?['avatar_url'] as String?;
         final tier = profile?['subscription_tier'] as String? ?? 'free';
@@ -164,7 +91,7 @@ class _ProfileTabState extends State<ProfileTab> {
             icon: Icons.edit_outlined,
             title: 'Edit Profil',
             color: const Color(0xFF4C6EF5),
-            onTap: () => _showComingSoon('Edit profil'),
+            onTap: _openEditProfile,
           ),
           _MenuItemData(
             icon: Icons.storefront_outlined,
@@ -182,7 +109,6 @@ class _ProfileTabState extends State<ProfileTab> {
               MaterialPageRoute(builder: (_) => const BookingHistoryScreen()),
             ),
           ),
-          _buildMitraMenuItem(mitras),
           _MenuItemData(
             icon: Icons.workspace_premium_outlined,
             title: 'Upgrade ke Premium',
@@ -292,16 +218,6 @@ class _ProfileTabState extends State<ProfileTab> {
               child: Column(
                 children: [
                   for (final item in menuItems) _MenuTile(item: item),
-                  const SizedBox(height: 8),
-                  _MenuTile(
-                    item: _MenuItemData(
-                      icon: Icons.logout,
-                      title: 'Keluar',
-                      color: Colors.red,
-                      onTap: _handleLogout,
-                      isDestructive: true,
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -312,27 +228,17 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 }
 
-class _ProfileData {
-  final Map<String, dynamic>? profile;
-  final List<Petshop> mitras;
-  _ProfileData({required this.profile, required this.mitras});
-}
-
 class _MenuItemData {
   final IconData icon;
   final String title;
-  final String? subtitle;
   final Color color;
   final VoidCallback onTap;
-  final bool isDestructive;
 
   const _MenuItemData({
     required this.icon,
     required this.title,
-    this.subtitle,
     required this.color,
     required this.onTap,
-    this.isDestructive = false,
   });
 }
 
@@ -375,37 +281,18 @@ class _MenuTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.title,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: item.isDestructive
-                              ? Colors.red
-                              : Theme.of(context).textTheme.bodyLarge?.color ??
-                                  Colors.black87,
-                        ),
-                      ),
-                      if (item.subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          item.subtitle!,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: item.color,
-                          ),
-                        ),
-                      ],
-                    ],
+                  child: Text(
+                    item.title,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).textTheme.bodyLarge?.color ??
+                          Colors.black87,
+                    ),
                   ),
                 ),
-                if (!item.isDestructive)
-                  Icon(Icons.chevron_right,
-                      color: AppColors.textSecondary.withValues(alpha: 0.6)),
+                Icon(Icons.chevron_right,
+                    color: AppColors.textSecondary.withValues(alpha: 0.6)),
               ],
             ),
           ),

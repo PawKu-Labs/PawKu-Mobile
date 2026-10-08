@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/reminder_alarm_service.dart'; // ← baru
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
 import 'package:pawku/features/health_tracker/services/health_service.dart';
@@ -25,9 +26,18 @@ class _ReminderScreenState extends State<ReminderScreen> {
     _load();
   }
 
+  // Ambil pengingat, lalu jadwalkan ulang alarm di Android (← diubah)
   void _load() {
     setState(() {
-      _future = _service.getReminders(widget.cat.id!);
+      _future = _service.getReminders(widget.cat.id!).then((list) async {
+        try {
+          await ReminderAlarmService.syncAll(
+              list, widget.cat.id.toString(), widget.cat.name);
+        } catch (e) {
+          debugPrint('Gagal menjadwalkan alarm: $e');
+        }
+        return list;
+      });
     });
   }
 
@@ -457,8 +467,10 @@ class _ReminderScreenState extends State<ReminderScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Notifikasi push belum aktif. Pengingat masih tersimpan '
-                        'sebagai jadwal di aplikasi.',
+                        // ← diubah: teks tips
+                        'Alarm akan berbunyi sampai kamu menekan Matikan '
+                        '(maksimal 5 menit) 🔔 '
+                        'Pastikan izin notifikasi dan alarm sudah diaktifkan.',
                         style: Theme.of(context)
                             .textTheme
                             .bodyMedium

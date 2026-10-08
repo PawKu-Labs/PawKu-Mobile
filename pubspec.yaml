@@ -34,16 +34,18 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  supabase_flutter: ^2.17.2      # ← baris baru ini yang ditambahkan
+  supabase_flutter: ^2.17.2
   lottie: ^3.1.2
   google_fonts: ^6.2.1
-  image_picker: ^1.1.2
+  image_picker: ^1.2.4
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
-  url_launcher: ^6.3.1      # ← baris baru: buka Google Maps / WhatsApp / telepon
+  url_launcher: ^6.3.1      # buka Google Maps / WhatsApp / telepon
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
-  flutter_local_notifications: ^18.0.1
+  flutter_local_notifications: ^19.0.0   # ← diubah (dari ^18.0.1)
+  timezone: ^0.10.0                      # ← baru
+  flutter_timezone: ^4.1.0               # ← baru
   google_sign_in: ^6.2.2
 
 dev_dependencies:

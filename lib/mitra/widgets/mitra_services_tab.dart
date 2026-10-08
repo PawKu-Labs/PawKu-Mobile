@@ -65,6 +65,10 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
   MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
+  /// Hotel tidak memakai slot jadwal: ketersediaan ditentukan jumlah kamar
+  /// dan tanggal menginap, dihitung otomatis dari booking.
+  bool get _isHotel => widget.petshop.mitraType == 'PAW_HOTEL';
+
   @override
   void initState() {
     super.initState();
@@ -298,8 +302,8 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                               const SizedBox(height: 4),
                               Text(
                                 [
-                                  s.priceLabel,
-                                  if (s.durationMinutes != null)
+                                  _isHotel ? '${s.priceLabel} / malam' : s.priceLabel,
+                                  if (!_isHotel && s.durationMinutes != null)
                                     '${s.durationMinutes} menit',
                                   if (_info.usesCapacity && s.capacity != null)
                                     '${s.capacity} ${_info.capacityLabel.toLowerCase()}',
@@ -307,6 +311,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
                               const SizedBox(height: 10),
+                              if (!_isHotel)
                               InkWell(
                                 onTap: () => _openSlots(s),
                                 child: Row(
@@ -338,6 +343,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                             }
                           },
                           itemBuilder: (ctx) => [
+                            if (!_isHotel)
                             const PopupMenuItem(
                               value: 'slots',
                               child: Text('Kelola Jadwal / Slot'),

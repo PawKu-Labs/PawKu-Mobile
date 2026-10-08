@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/notification_service.dart';
+import 'package:pawku/core/reminder_alarm_service.dart';
 import 'package:pawku/core/routes/app_routes.dart';
 import 'package:pawku/features/auth/splash_screen.dart';
 import 'firebase_options.dart';
@@ -27,6 +28,13 @@ Future<void> main() async {
 
   // Minta izin notifikasi, ambil token FCM, dan simpan ke Supabase
   await NotificationService.init();
+
+  // Alarm pengingat (suara pawku_song). Harus SETELAH NotificationService.init()
+  try {
+    await ReminderAlarmService.init();
+  } catch (e) {
+    debugPrint('ReminderAlarmService.init error: $e');
+  }
 
   runApp(const MyApp());
 }

@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/home/widgets/home_tab.dart';
 import 'package:pawku/features/home/widgets/schedule_tab.dart';
+import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/profile_tab.dart';
+import 'package:pawku/features/home/widgets/settings_tab.dart';
 
 const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
+
+const int _kTabHome = 0;
+const int _kTabMitra = 2;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,9 +21,36 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
+  int _currentIndex = _kTabHome;
 
-  final _tabs = const [HomeTab(), ScheduleTab(), ProfileTab()];
+  final _homeKey = GlobalKey<HomeTabState>();
+
+  /// True kalau data berubah dari tab lain (Mitra: daftar baru / status
+  /// berubah; Profil: username diganti). Beranda di-refresh sekali saat dibuka lagi, bukan setiap
+  /// pindah tab, supaya tidak berkedip.
+  bool _homeStale = false;
+
+  late final List<Widget> _tabs = [
+    HomeTab(
+      key: _homeKey,
+      onOpenMitraTab: () => _select(_kTabMitra),
+    ),
+    const ScheduleTab(),
+    MitraTab(onChanged: () => _homeStale = true),
+    ProfileTab(onChanged: () => _homeStale = true),
+    const SettingsTab(),
+  ];
+
+  void _select(int i) {
+    if (i == _currentIndex) return;
+    setState(() => _currentIndex = i);
+    if (i == _kTabHome && _homeStale) {
+      _homeStale = false;
+      // Tunggu frame ini selesai dulu supaya state Beranda sudah aktif.
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _homeKey.currentState?.refresh());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,9 +72,8 @@ class _HomeScreenState extends State<HomeScreen> {
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
         // Judul "PawKu" & avatar profil sengaja dihapus — tiap tab
-        // (Home, Profil) sekarang punya headernya sendiri, jadi bar
-        // ini cuma nyisain bell notifikasi, nempel di background,
-        // bukan lagi bar putih terpisah.
+        // punya headernya sendiri, jadi bar ini cuma nyisain bell
+        // notifikasi, nempel di background, bukan bar putih terpisah.
         actions: [
           Container(
             margin: const EdgeInsets.only(right: 20),
@@ -78,12 +109,12 @@ class _HomeScreenState extends State<HomeScreen> {
             child: IndexedStack(index: _currentIndex, children: _tabs),
           ),
           Positioned(
-            left: 20,
-            right: 20,
+            left: 12,
+            right: 12,
             bottom: bottomSafeInset + _kNavGapAboveSystemInset,
             child: _FloatingNavBar(
               currentIndex: _currentIndex,
-              onSelect: (i) => setState(() => _currentIndex = i),
+              onSelect: _select,
             ),
           ),
         ],
@@ -107,7 +138,9 @@ class _FloatingNavBar extends StatelessWidget {
   static const _items = <_NavItemData>[
     _NavItemData(Icons.home_outlined, Icons.home, 'Beranda'),
     _NavItemData(Icons.calendar_today_outlined, Icons.calendar_today, 'Jadwal'),
+    _NavItemData(Icons.storefront_outlined, Icons.storefront, 'Mitra'),
     _NavItemData(Icons.person_outline, Icons.person, 'Profil'),
+    _NavItemData(Icons.settings_outlined, Icons.settings, 'Pengaturan'),
   ];
 
   @override
@@ -130,50 +163,52 @@ class _FloatingNavBar extends StatelessWidget {
         child: Material(
           // Tanpa ini, ripple InkWell nempel ke Material milik Scaffold
           // (selayar penuh) dan bocor keluar dari rounded corner nav bar.
-          // Dengan Material transparan di sini, ripple ke-daftar ke sini
-          // dan ikut ke-clip sama ClipRRect di atas.
           type: MaterialType.transparency,
           child: Row(
-          children: List.generate(_items.length, (i) {
-            final item = _items[i];
-            final selected = i == currentIndex;
-            final color =
-                selected ? AppColors.primary : AppColors.textSecondary;
-            return Expanded(
-              child: InkWell(
-                onTap: () => onSelect(i),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      selected ? item.activeIcon : item.icon,
-                      size: 21,
-                      color: color,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            children: List.generate(_items.length, (i) {
+              final item = _items[i];
+              final selected = i == currentIndex;
+              final color =
+                  selected ? AppColors.primary : AppColors.textSecondary;
+              return Expanded(
+                child: InkWell(
+                  onTap: () => onSelect(i),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        selected ? item.activeIcon : item.icon,
+                        size: 21,
                         color: color,
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      width: selected ? 14 : 0,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(2),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: color,
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        width: selected ? 14 : 0,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
           ),
         ),
       ),
