@@ -168,40 +168,46 @@ class _FloatingNavBar extends StatelessWidget {
               final color =
                   selected ? AppColors.primary : AppColors.textSecondary;
               return Expanded(
-                child: InkWell(
-                  onTap: () => onSelect(i),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        selected ? item.activeIcon : item.icon,
-                        size: 21,
-                        color: color,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    splashColor: AppColors.primary.withValues(alpha: 0.12),
+                    highlightColor: AppColors.primary.withValues(alpha: 0.06),
+                    onTap: () => onSelect(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          selected ? item.activeIcon : item.icon,
+                          size: 21,
                           color: color,
                         ),
-                      ),
-                      const SizedBox(height: 5),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: selected ? 14 : 0,
-                        height: 3,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(2),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.fade,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: color,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 5),
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          width: selected ? 14 : 0,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
