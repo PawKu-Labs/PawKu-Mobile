@@ -5,9 +5,9 @@ import 'package:pawku/features/cat_profile/cat_list_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/account/edit_profile_screen.dart';
+import 'package:pawku/features/home/widgets/settings_tab.dart';
 
-/// Tab Profil: identitas akun dan pintasan data pribadi.
-/// Mitra pindah ke tab Mitra; Keluar dan pengaturan pindah ke tab Pengaturan.
+/// Tab Profil: identitas akun, pintasan data pribadi, dan Pengaturan.
 class ProfileTab extends StatefulWidget {
   /// Dipanggil setelah profil berhasil diubah, supaya Beranda (yang
   /// menyapa pakai username) ikut menyegarkan diri.
@@ -56,6 +56,18 @@ class _ProfileTabState extends State<ProfileTab> {
     // Foto profil tersimpan sendiri tanpa tombol Simpan, jadi selalu segarkan.
     setState(() => _profileFuture = _fetchData());
     if (changed == true) widget.onChanged?.call();
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(title: const Text('Pengaturan')),
+          body: const SettingsTab(),
+        ),
+      ),
+    );
   }
 
   void _showComingSoon(String fitur) {
@@ -114,6 +126,12 @@ class _ProfileTabState extends State<ProfileTab> {
             title: 'Upgrade ke Premium',
             color: const Color(0xFF7048E8),
             onTap: () => _showComingSoon('Upgrade premium'),
+          ),
+          _MenuItemData(
+            icon: Icons.settings_outlined,
+            title: 'Pengaturan',
+            color: const Color(0xFF868E96),
+            onTap: _openSettings,
           ),
         ];
 

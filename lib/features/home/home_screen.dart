@@ -4,7 +4,6 @@ import 'package:pawku/features/home/widgets/home_tab.dart';
 import 'package:pawku/features/home/widgets/schedule_tab.dart';
 import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/profile_tab.dart';
-import 'package:pawku/features/home/widgets/settings_tab.dart';
 
 const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
@@ -38,7 +37,6 @@ class _HomeScreenState extends State<HomeScreen> {
     const ScheduleTab(),
     MitraTab(onChanged: () => _homeStale = true),
     ProfileTab(onChanged: () => _homeStale = true),
-    const SettingsTab(),
   ];
 
   void _select(int i) {
@@ -140,7 +138,6 @@ class _FloatingNavBar extends StatelessWidget {
     _NavItemData(Icons.calendar_today_outlined, Icons.calendar_today, 'Jadwal'),
     _NavItemData(Icons.storefront_outlined, Icons.storefront, 'Mitra'),
     _NavItemData(Icons.person_outline, Icons.person, 'Profil'),
-    _NavItemData(Icons.settings_outlined, Icons.settings, 'Pengaturan'),
   ];
 
   @override
@@ -181,7 +178,7 @@ class _FloatingNavBar extends StatelessWidget {
                         size: 21,
                         color: color,
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: 4),
                       Text(
                         item.label,
                         maxLines: 1,
@@ -194,7 +191,7 @@ class _FloatingNavBar extends StatelessWidget {
                           color: color,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 5),
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
                         width: selected ? 14 : 0,

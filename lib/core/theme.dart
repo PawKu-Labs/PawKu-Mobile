@@ -9,7 +9,7 @@ class AppColors {
   static const Color primary = Color(0xFFF59E3D);
   static const Color primaryDark = Color(0xFFD97E1E);
   static const Color primarySoft = Color(0xFFFEF3E6); // background ikon/chip
-  static const Color background = Color(0xFFF7F7FA); // abu sangat muda
+  static const Color background = Color(0xFFFFFFFF); // putih murni
   static const Color surface = Colors.white; // kartu selalu putih bersih
   static const Color textPrimary = Color(0xFF1A1A1A);
   static const Color textSecondary = Color(0xFF6B6B6B);
