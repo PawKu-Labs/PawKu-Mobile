@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pawku/core/supabase_client.dart';
@@ -8,13 +7,19 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
-import 'package:pawku/mitra/widgets/map_picker_page.dart';
+import 'package:pawku/mitra/widgets/location_map_picker.dart';
 
 /// Batas foto galeri (sama dengan constraint database mitras_gallery_max_10).
 const int kMaxGalleryPhotos = 10;
 
 /// Wizard 4 langkah pendaftaran Mitra:
 /// 0 Jenis Usaha, 1 Data Usaha, 2 Lokasi, 3 Jam Operasional.
+///
+/// Dua mode:
+/// - daftar baru (default)
+/// - perbaikan: kalau [editing] diisi (Mitra yang DITOLAK), semua kolom
+///   terisi dari data lama; di akhir pemilik boleh menulis catatan untuk
+///   Admin, lalu data diperbarui dan status kembali 'pending'.
 ///
 /// Tidak ada input nomor telepon/WhatsApp khusus (arahan dosen). Mitra bebas
 /// menulis tarif dan informasi lain di kolom aturan.
@@ -26,10 +31,14 @@ class CreateMitraWizardScreen extends StatefulWidget {
   /// karena tiap Mitra bisa berada di lokasi berbeda).
   final Petshop? prefillFrom;
 
+  /// Mitra ditolak yang sedang diperbaiki (mode perbaikan).
+  final Petshop? editing;
+
   const CreateMitraWizardScreen({
     super.key,
     required this.onSubmitted,
     this.prefillFrom,
+    this.editing,
   });
 
   @override
@@ -67,6 +76,8 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   int _step = 0;
   bool _isSubmitting = false;
 
+  bool get _isEdit => widget.editing != null;
+
   // ----- Akun pemilik (hanya dilihat, otomatis dari akun yang login) -----
   Map<String, dynamic>? _owner;
   bool _ownerLoading = true;
@@ -83,21 +94,70 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   bool _prefillApplied = false;
   bool _prefillLoading = false;
 
+  // Mode perbaikan: foto yang sudah tersimpan di server (bisa dihapus/diganti).
+  String? _existingLogoUrl;
+  final List<String> _existingGallery = [];
+  bool _editLoading = false;
+
   // ----- Step 2 -----
   final _addressController = TextEditingController();
   final _provinceController = TextEditingController();
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
   LatLng? _pickedLocation;
+  final int _mapKey = 0;
 
   // ----- Step 3 -----
   final List<_HourInput> _hours =
       List.generate(7, (i) => _HourInput(dayOfWeek: i));
 
+  int get _galleryCount => _existingGallery.length + _galleryImages.length;
+
   @override
   void initState() {
     super.initState();
     _loadOwner();
+    final e = widget.editing;
+    if (e != null) _initEdit(e);
+  }
+
+  /// Isi semua kolom dari data lama. Alamat tersimpan sebagai satu teks
+  /// gabungan, jadi seluruhnya ditaruh di "Alamat Lengkap"; provinsi, kota,
+  /// dan kecamatan boleh dikosongkan.
+  void _initEdit(Petshop e) {
+    _type = MitraTypeX.fromCode(e.mitraType);
+    _nameController.text = e.name;
+    _descController.text = e.description ?? '';
+    _rulesController.text = e.rulesText ?? '';
+    _addressController.text = e.address ?? '';
+    if (e.latitude != null && e.longitude != null) {
+      _pickedLocation = LatLng(e.latitude!, e.longitude!);
+    }
+    _existingLogoUrl = e.logoUrl;
+    _existingGallery.addAll(e.galleryPhotoUrls);
+    _loadEditHours(e);
+  }
+
+  Future<void> _loadEditHours(Petshop e) async {
+    setState(() => _editLoading = true);
+    try {
+      final hours = await _service.getOperatingHours(e.id);
+      if (!mounted) return;
+      setState(() {
+        for (final h in hours) {
+          if (h.dayOfWeek < 0 || h.dayOfWeek > 6) continue;
+          final t = _hours[h.dayOfWeek];
+          t.isClosed = h.isClosed;
+          t.is24h = h.is24h;
+          t.openTime = _parseTime(h.openTime) ?? t.openTime;
+          t.closeTime = _parseTime(h.closeTime) ?? t.closeTime;
+        }
+      });
+    } catch (_) {
+      // Gagal memuat jam: biarkan nilai bawaan 09.00-17.00, bisa diatur ulang.
+    } finally {
+      if (mounted) setState(() => _editLoading = false);
+    }
   }
 
   Future<void> _loadOwner() async {
@@ -161,7 +221,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
       _showError('Aturan & informasi layanan wajib diisi');
       return false;
     }
-    if (_galleryImages.isEmpty) {
+    if (_galleryCount == 0) {
       _showError('Minimal 1 foto wajib diupload');
       return false;
     }
@@ -169,12 +229,12 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   bool _validateStep2() {
-    if (_pickedLocation == null) {
-      _showError('Pilih titik lokasi di peta dulu');
-      return false;
-    }
     if (_addressController.text.trim().isEmpty) {
       _showError('Alamat lengkap wajib diisi');
+      return false;
+    }
+    if (_pickedLocation == null) {
+      _showError('Pilih titik lokasi di peta dulu');
       return false;
     }
     return true;
@@ -213,7 +273,11 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     if (_step == 1 && !_validateStep1()) return;
     if (_step == 2 && !_validateStep2()) return;
     if (_step == 3) {
-      if (_validateStep3()) _submit();
+      if (_editLoading) {
+        _showError('Tunggu sebentar, jam operasional masih dimuat');
+        return;
+      }
+      if (_validateStep3()) _confirmAndSubmit();
       return;
     }
     setState(() => _step++);
@@ -240,7 +304,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   Future<void> _pickGalleryImages() async {
-    if (_galleryImages.length >= kMaxGalleryPhotos) {
+    if (_galleryCount >= kMaxGalleryPhotos) {
       _showError('Maksimal $kMaxGalleryPhotos foto');
       return;
     }
@@ -249,7 +313,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     var overflow = false;
     setState(() {
       for (final p in picked) {
-        if (_galleryImages.length < kMaxGalleryPhotos) {
+        if (_galleryCount < kMaxGalleryPhotos) {
           _galleryImages.add(File(p.path));
         } else {
           overflow = true;
@@ -291,24 +355,41 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   // ---------------------------------------------------------------
   // Kirim
   // ---------------------------------------------------------------
-  Future<void> _submit() async {
+
+  /// Mode perbaikan: tanya dulu catatan untuk Admin (opsional) sebelum
+  /// mengirim. Dibatalkan = tidak jadi kirim.
+  Future<void> _confirmAndSubmit() async {
+    if (!_isEdit) {
+      await _submit();
+      return;
+    }
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => const _OwnerNoteDialog(),
+    );
+    if (note == null) return;
+    await _submit(ownerNote: note);
+  }
+
+  Future<void> _submit({String? ownerNote}) async {
     setState(() => _isSubmitting = true);
     try {
       final stamp = DateTime.now().millisecondsSinceEpoch;
 
-      String? logoUrl;
+      String? logoUrl = _existingLogoUrl;
       if (_logoImage != null) {
         logoUrl = await _service.uploadPetshopPhoto(
             _logoImage!.path, 'logo_$stamp.jpg');
       }
 
-      final galleryUrls = await Future.wait(
+      final uploaded = await Future.wait(
         List.generate(
           _galleryImages.length,
           (i) => _service.uploadPetshopPhoto(
               _galleryImages[i].path, 'gallery_${stamp}_$i.jpg'),
         ),
       );
+      final galleryUrls = [..._existingGallery, ...uploaded];
 
       final fullAddress = [
         _addressController.text.trim(),
@@ -317,20 +398,39 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
         _provinceController.text.trim(),
       ].where((s) => s.isNotEmpty).join(', ');
 
-      await _service.createMitra(
-        mitraType: _type!.code,
-        name: _nameController.text.trim(),
-        description: _descController.text.trim().isEmpty
-            ? null
-            : _descController.text.trim(),
-        rulesText: _rulesController.text.trim(),
-        logoUrl: logoUrl,
-        galleryPhotoUrls: galleryUrls,
-        address: fullAddress,
-        latitude: _pickedLocation!.latitude,
-        longitude: _pickedLocation!.longitude,
-        hours: _hourModels(),
-      );
+      final description = _descController.text.trim().isEmpty
+          ? null
+          : _descController.text.trim();
+
+      if (_isEdit) {
+        await _service.resubmitMitra(
+          mitraId: widget.editing!.id,
+          mitraType: _type!.code,
+          name: _nameController.text.trim(),
+          description: description,
+          rulesText: _rulesController.text.trim(),
+          logoUrl: logoUrl,
+          galleryPhotoUrls: galleryUrls,
+          address: fullAddress,
+          latitude: _pickedLocation!.latitude,
+          longitude: _pickedLocation!.longitude,
+          hours: _hourModels(),
+          ownerNote: ownerNote,
+        );
+      } else {
+        await _service.createMitra(
+          mitraType: _type!.code,
+          name: _nameController.text.trim(),
+          description: description,
+          rulesText: _rulesController.text.trim(),
+          logoUrl: logoUrl,
+          galleryPhotoUrls: galleryUrls,
+          address: fullAddress,
+          latitude: _pickedLocation!.latitude,
+          longitude: _pickedLocation!.longitude,
+          hours: _hourModels(),
+        );
+      }
 
       widget.onSubmitted();
     } catch (e) {
@@ -358,16 +458,60 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     }
   }
 
+  /// Pengingat alasan penolakan selama memperbaiki; ketuk untuk membaca
+  /// lengkap.
+  Widget _buildReasonBanner(String reason) {
+    return GestureDetector(
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Alasan dari Admin'),
+          content: SelectableText(reason),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Tutup')),
+          ],
+        ),
+      ),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.danger.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.feedback_outlined,
+                size: 18, color: AppColors.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Alasan Admin: $reason',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12.5, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final meta = _kSteps[_step];
     final accent = _type?.color ?? AppColors.primary;
     final accentSoft = _type?.colorSoft ?? AppColors.primarySoft;
+    final reason = widget.editing?.rejectionReason?.trim() ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Daftar Jadi Mitra'),
+        title: Text(_isEdit ? 'Perbaiki Pengajuan' : 'Daftar Jadi Mitra'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: _isSubmitting ? null : _prevStep,
@@ -416,6 +560,11 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
               ],
             ),
           ),
+          if (_isEdit && reason.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+              child: _buildReasonBanner(reason),
+            ),
           Expanded(
             child: PageView(
               controller: _pageController,
@@ -473,7 +622,11 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : Text(
-                      _step < 3 ? 'Lanjut' : 'Kirim untuk Ditinjau',
+                      _step < 3
+                          ? 'Lanjut'
+                          : (_isEdit
+                              ? 'Kirim Ulang untuk Ditinjau'
+                              : 'Kirim untuk Ditinjau'),
                       style: const TextStyle(
                           fontWeight: FontWeight.w800, fontSize: 15),
                     ),
@@ -603,7 +756,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
           const SizedBox(height: 24),
           _sectionTitle(
             t.photoLabel,
-            trailing: '${_galleryImages.length}/$kMaxGalleryPhotos',
+            trailing: '$_galleryCount/$kMaxGalleryPhotos',
           ),
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -620,9 +773,8 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
             children: [
-              for (var i = 0; i < _galleryImages.length; i++) _photoTile(i),
-              if (_galleryImages.length < kMaxGalleryPhotos)
-                _addPhotoTile(t),
+              for (var i = 0; i < _galleryCount; i++) _photoTile(i),
+              if (_galleryCount < kMaxGalleryPhotos) _addPhotoTile(t),
             ],
           ),
         ],
@@ -631,6 +783,10 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   Widget _buildLogoPicker(MitraType t) {
+    final ImageProvider? logoProvider = _logoImage != null
+        ? FileImage(_logoImage!)
+        : (_existingLogoUrl != null ? NetworkImage(_existingLogoUrl!) : null);
+
     return Column(
       children: [
         GestureDetector(
@@ -645,12 +801,11 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
                   color: t.colorSoft,
                   border: Border.all(
                       color: t.color.withValues(alpha: 0.35), width: 2),
-                  image: _logoImage != null
-                      ? DecorationImage(
-                          image: FileImage(_logoImage!), fit: BoxFit.cover)
+                  image: logoProvider != null
+                      ? DecorationImage(image: logoProvider, fit: BoxFit.cover)
                       : null,
                 ),
-                child: _logoImage == null
+                child: logoProvider == null
                     ? Icon(t.icon, color: t.color, size: 36)
                     : null,
               ),
@@ -677,19 +832,40 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     );
   }
 
+  /// Satu petak foto. Indeks 0..(existing-1) = foto lama di server;
+  /// sisanya = foto baru dari galeri HP.
   Widget _photoTile(int index) {
+    final isExisting = index < _existingGallery.length;
+    final fileIndex = index - _existingGallery.length;
+
     return Stack(
       fit: StackFit.expand,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(16),
-          child: Image.file(_galleryImages[index], fit: BoxFit.cover),
+          child: isExisting
+              ? Image.network(
+                  _existingGallery[index],
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    color: AppColors.dotInactive.withValues(alpha: 0.3),
+                    child: const Icon(Icons.broken_image_outlined,
+                        color: AppColors.textSecondary),
+                  ),
+                )
+              : Image.file(_galleryImages[fileIndex], fit: BoxFit.cover),
         ),
         Positioned(
           right: 5,
           top: 5,
           child: GestureDetector(
-            onTap: () => setState(() => _galleryImages.removeAt(index)),
+            onTap: () => setState(() {
+              if (isExisting) {
+                _existingGallery.removeAt(index);
+              } else {
+                _galleryImages.removeAt(fileIndex);
+              }
+            }),
             child: const CircleAvatar(
               radius: 11,
               backgroundColor: Colors.black54,
@@ -746,140 +922,15 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   }
 
   // ----- Step 2: lokasi -----
-
-  /// Buka peta full-screen. Setelah user menekan "Pilih Lokasi Ini",
-  /// alamat, provinsi, kota, kecamatan, dan koordinat terisi otomatis.
-  /// Field yang tidak berhasil ditemukan geocoder dibiarkan apa adanya
-  /// supaya isian manual user tidak terhapus.
-  Future<void> _openMapPicker() async {
-    FocusScope.of(context).unfocus();
-    final accent = _type?.color ?? AppColors.primary;
-    final result = await Navigator.of(context).push<PickedPlace>(
-      MaterialPageRoute(
-        builder: (_) =>
-            MapPickerPage(initial: _pickedLocation, accent: accent),
-      ),
-    );
-    if (result == null || !mounted) return;
-
-    void fill(TextEditingController c, String v) {
-      if (v.trim().isNotEmpty) c.text = v.trim();
-    }
-
-    setState(() {
-      _pickedLocation = result.latLng;
-      fill(_addressController, result.address);
-      fill(_provinceController, result.province);
-      fill(_cityController, result.city);
-      fill(_districtController, result.district);
-    });
-  }
-
-  Widget _buildMapPreview(Color accent) {
-    final hasPin = _pickedLocation != null;
-    return GestureDetector(
-      onTap: _openMapPicker,
-      child: Container(
-        height: 200,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: hasPin ? accent : AppColors.divider,
-            width: hasPin ? 2 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            IgnorePointer(
-              child: FlutterMap(
-                key: ValueKey(_pickedLocation),
-                options: MapOptions(
-                  initialCenter:
-                      _pickedLocation ?? const LatLng(1.1301, 104.0529),
-                  initialZoom: hasPin ? 16 : 12,
-                  interactionOptions:
-                      const InteractionOptions(flags: InteractiveFlag.none),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.pawku.app',
-                  ),
-                ],
-              ),
-            ),
-            if (hasPin)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 38),
-                  child:
-                      Icon(Icons.location_on_rounded, size: 40, color: accent),
-                ),
-              ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.edit_location_alt_rounded,
-                        size: 18, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Text(
-                      hasPin ? 'Ubah titik lokasi' : 'Pilih lokasi di peta',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              right: 6,
-              top: 6,
-              child: IgnorePointer(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  color: Colors.white.withValues(alpha: 0.85),
-                  child: const Text(
-                    '© OpenStreetMap contributors',
-                    style: TextStyle(fontSize: 8, color: Colors.black54),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildStep2() {
     final t = _type ?? MitraType.shop;
-    final accent = t.color;
-    final hasPin = _pickedLocation != null;
-
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionTitle('ALAMAT LENGKAP'),
-          if (widget.prefillFrom != null)
+          _sectionTitle('ALAMAT'),
+          if (widget.prefillFrom != null && !_isEdit)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(
@@ -887,48 +938,23 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
+          if (_isEdit)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Alamat yang tersimpan ada di kolom Alamat Lengkap. Provinsi, '
+                'kota, dan kecamatan boleh dikosongkan.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
           TextField(
             controller: _addressController,
             maxLines: 2,
-            textCapitalization: TextCapitalization.words,
-            decoration: _decoration(
-              'Alamat Lengkap',
-              hint: 'Terisi otomatis dari peta, boleh kamu edit',
-            ),
+            decoration: _decoration('Alamat Lengkap'),
           ),
-          const SizedBox(height: 24),
-          _sectionTitle('TITIK LOKASI',
-              trailing: hasPin ? 'Sudah dipilih' : null),
-          _buildMapPreview(accent),
-          if (hasPin)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  Icon(Icons.my_location_rounded, size: 14, color: accent),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${_pickedLocation!.latitude.toStringAsFixed(6)}, '
-                    '${_pickedLocation!.longitude.toStringAsFixed(6)}',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 10),
-          _InfoBox(
-            icon: Icons.info_rounded,
-            color: AppColors.bathing,
-            background: AppColors.bathingSoft,
-            text: 'Penting buat fitur "cari terdekat". Tap peta, lalu geser '
-                'sampai pin pas di lokasi ${t.businessWord}mu. Alamat dan '
-                'wilayah di bawah akan terisi otomatis.',
-          ),
-          const SizedBox(height: 24),
-          _sectionTitle('WILAYAH'),
+          const SizedBox(height: 12),
           TextField(
             controller: _provinceController,
-            textCapitalization: TextCapitalization.words,
             decoration: _decoration('Provinsi'),
           ),
           const SizedBox(height: 12),
@@ -937,7 +963,6 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
               Expanded(
                 child: TextField(
                   controller: _cityController,
-                  textCapitalization: TextCapitalization.words,
                   decoration: _decoration('Kota'),
                 ),
               ),
@@ -945,11 +970,30 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
               Expanded(
                 child: TextField(
                   controller: _districtController,
-                  textCapitalization: TextCapitalization.words,
                   decoration: _decoration('Kecamatan'),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 24),
+          _sectionTitle('TITIK KOORDINAT'),
+          _InfoBox(
+            icon: Icons.info_rounded,
+            color: AppColors.bathing,
+            background: AppColors.bathingSoft,
+            text: 'Penting buat fitur "cari terdekat" — tap di peta buat '
+                'naro pin persis di lokasi ${t.businessWord}mu.',
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: LocationMapPicker(
+              key: ValueKey(_mapKey),
+              initialLat: _pickedLocation?.latitude,
+              initialLng: _pickedLocation?.longitude,
+              onLocationSelected: (latLng) =>
+                  setState(() => _pickedLocation = latLng),
+            ),
           ),
         ],
       ),
@@ -991,7 +1035,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
-        if (widget.prefillFrom != null && !_prefillApplied) ...[
+        if (widget.prefillFrom != null && !_prefillApplied && !_isEdit) ...[
           _PrefillBanner(
             name: widget.prefillFrom!.name,
             loading: _prefillLoading,
@@ -1103,6 +1147,67 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
             ),
           );
         }),
+      ],
+    );
+  }
+}
+
+/// Dialog catatan untuk Admin saat mengajukan ulang. Mengembalikan teks
+/// catatan (boleh kosong), atau null kalau dibatalkan.
+class _OwnerNoteDialog extends StatefulWidget {
+  const _OwnerNoteDialog();
+
+  @override
+  State<_OwnerNoteDialog> createState() => _OwnerNoteDialogState();
+}
+
+class _OwnerNoteDialogState extends State<_OwnerNoteDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Kirim Ulang Pengajuan'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tulis catatan untuk Admin kalau perlu, mis. apa yang sudah '
+              'kamu perbaiki atau pertanyaan soal alasan penolakan. '
+              'Boleh dikosongkan.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _controller,
+              maxLines: 4,
+              maxLength: 300,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Mis. foto sudah saya ganti dan titik peta dipindah',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Kirim',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
       ],
     );
   }

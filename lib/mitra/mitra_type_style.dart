@@ -144,3 +144,19 @@ String formatRupiah(double value) {
   }
   return 'Rp $buf';
 }
+
+/// Pilihan kelas kamar hotel (opsional) di form layanan.
+const kRoomClassPresets = ['Standard', 'Deluxe', 'VIP'];
+
+/// Fasilitas kamar hotel yang bisa dicentang Mitra.
+const kHotelFacilityPresets = [
+  'AC',
+  'Kasur / bed',
+  'Kandang / kennel',
+  'Tempat bermain',
+  'Pohon cakar',
+  'CCTV',
+  'Makanan termasuk',
+  'Litter box',
+  'Jendela',
+];

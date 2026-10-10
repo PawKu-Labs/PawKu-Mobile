@@ -81,12 +81,14 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
     });
   }
 
-  Future<void> _openAddScreen() async {
+  /// Buka form layanan: kosong = tambah baru, diisi = edit layanan itu.
+  Future<void> _openForm([PetshopService? existing]) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => AddServiceScreen(
           petshopId: widget.petshop.id,
           mitraType: widget.petshop.mitraType,
+          existing: existing,
         ),
       ),
     );
@@ -185,7 +187,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: _info.color,
-        onPressed: _openAddScreen,
+        onPressed: () => _openForm(),
         icon: const Icon(Icons.add),
         label: const Text('Layanan'),
       ),
@@ -255,6 +257,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
                           width: 48,
@@ -278,13 +281,22 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                             children: [
                               Row(
                                 children: [
-                                  Expanded(
+                                  Flexible(
                                     child: Text(s.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 14)),
                                   ),
-                                  if (!s.isActive)
+                                  if (_isHotel &&
+                                      (s.roomClass ?? '').isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    _MiniTag(
+                                        text: s.roomClass!, color: style.color),
+                                  ],
+                                  if (!s.isActive) ...[
+                                    const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 3),
@@ -297,43 +309,76 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                                       child: const Text('Nonaktif',
                                           style: TextStyle(fontSize: 10)),
                                     ),
+                                  ],
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                [
-                                  _isHotel ? '${s.priceLabel} / malam' : s.priceLabel,
-                                  if (!_isHotel && s.durationMinutes != null)
-                                    '${s.durationMinutes} menit',
-                                  if (_info.usesCapacity && s.capacity != null)
-                                    '${s.capacity} ${_info.capacityLabel.toLowerCase()}',
-                                ].join(' • '),
+                                _isHotel
+                                    ? '${s.priceLabel} / kucing / malam'
+                                    : [
+                                        s.priceLabel,
+                                        if (s.durationMinutes != null)
+                                          '${s.durationMinutes} menit',
+                                      ].join(' • '),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
-                              const SizedBox(height: 10),
-                              if (!_isHotel)
-                              InkWell(
-                                onTap: () => _openSlots(s),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.schedule_rounded,
-                                        size: 14, color: style.color),
-                                    const SizedBox(width: 4),
-                                    Text('Lihat & atur jadwal',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: style.color)),
-                                  ],
+                              if (_isHotel) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.capacity == null
+                                      ? 'Jumlah kamar belum diatur'
+                                      : '${s.capacity} kamar × ${s.catsPerRoom ?? 1} kucing',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
-                              ),
+                                if (s.facilities.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final f in s.facilities.take(3))
+                                        _MiniTag(
+                                            text: f,
+                                            color: AppColors.textSecondary),
+                                      if (s.facilities.length > 3)
+                                        _MiniTag(
+                                            text: '+${s.facilities.length - 3}',
+                                            color: AppColors.textSecondary),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                              if (!_isHotel) ...[
+                                const SizedBox(height: 10),
+                                InkWell(
+                                  onTap: () => _openSlots(s),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.schedule_rounded,
+                                          size: 14, color: style.color),
+                                      const SizedBox(width: 4),
+                                      Text('Lihat & atur jadwal',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: style.color)),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
                         PopupMenuButton<String>(
                           onSelected: (v) async {
-                            if (v == 'slots') {
+                            if (v == 'edit') {
+                              _openForm(s);
+                            } else if (v == 'slots') {
                               _openSlots(s);
                             } else if (v == 'toggle') {
                               await _service.toggleService(s.id, !s.isActive);
@@ -343,11 +388,15 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                             }
                           },
                           itemBuilder: (ctx) => [
-                            if (!_isHotel)
                             const PopupMenuItem(
-                              value: 'slots',
-                              child: Text('Kelola Jadwal / Slot'),
+                              value: 'edit',
+                              child: Text('Edit Layanan'),
                             ),
+                            if (!_isHotel)
+                              const PopupMenuItem(
+                                value: 'slots',
+                                child: Text('Kelola Jadwal / Slot'),
+                              ),
                             PopupMenuItem(
                               value: 'toggle',
                               child: Text(s.isActive
@@ -369,6 +418,31 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Label kecil berbentuk pil (kelas kamar, fasilitas).
+class _MiniTag extends StatelessWidget {
+  final String text;
+  final Color color;
+  const _MiniTag({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style:
+            TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
       ),
     );
   }

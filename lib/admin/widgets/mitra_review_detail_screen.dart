@@ -292,6 +292,56 @@ class _MitraReviewDetailScreenState extends State<MitraReviewDetailScreen> {
                   ),
                 ),
               ],
+              if (m.status == 'pending' && m.resubmittedAt != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.replay_rounded,
+                              size: 18, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Diajukan ulang ${_fmtDateTime(m.resubmittedAt)}',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if ((m.rejectionReason ?? '').trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        const Text('Alasan penolakan sebelumnya',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        SelectableText(m.rejectionReason!.trim(),
+                            style:
+                                const TextStyle(fontSize: 13.5, height: 1.45)),
+                      ],
+                      if ((m.ownerNote ?? '').trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        const Text('Catatan dari pemilik',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        SelectableText(m.ownerNote!.trim(),
+                            style:
+                                const TextStyle(fontSize: 13.5, height: 1.45)),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 22),
               _section('KELENGKAPAN DATA', child: _buildChecklist(d)),
               _section('PEMILIK', child: _buildOwner(d)),
