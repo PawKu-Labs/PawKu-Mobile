@@ -103,6 +103,8 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
   }
 
   Future<void> _delete(PetshopService s) async {
+    // Booking aktif (menunggu, dikonfirmasi, dilayani) menghalangi hapus.
+    // Riwayat yang sudah selesai atau kedaluwarsa tidak menghalangi.
     final hasActive = await _service.serviceHasActiveBookings(s.id);
     if (hasActive) {
       if (mounted) {
@@ -130,9 +132,10 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Layanan'),
         content: Text(
-            'Hapus "${s.name}"? Slot jadwal yang terkait juga ikut terhapus.\n\n'
-            'Kalau layanan ini sudah pernah dibooking, layanan hanya '
-            'dinonaktifkan supaya riwayat booking tetap aman.'),
+            'Hapus "${s.name}" secara permanen?\n\n'
+            'Jadwal atau slot layanan ini ikut terhapus. Riwayat booking yang '
+            'sudah ada tetap tersimpan di riwayat pemilik kucing dan laporanmu, '
+            'lengkap dengan nama dan harga saat dipesan.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -148,28 +151,11 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
     try {
       await _service.deleteService(s.id);
+      _snack('"${s.name}" dihapus.');
       _load();
     } on PostgrestException catch (e) {
-      if (e.code == '23503') {
-        // Foreign key: masih ada riwayat booking (dibatalkan/ditolak/
-        // kedaluwarsa/selesai) yang menunjuk ke slot layanan ini.
-        // Hapus permanen ditolak database, jadi cukup dinonaktifkan.
-        try {
-          if (s.isActive) {
-            await _service.toggleService(s.id, false);
-            _snack('"${s.name}" punya riwayat booking, jadi dinonaktifkan '
-                '(bukan dihapus) supaya riwayat tetap aman.');
-          } else {
-            _snack('"${s.name}" tidak bisa dihapus permanen karena punya '
-                'riwayat booking. Layanan ini sudah nonaktif.');
-          }
-          _load();
-        } catch (e2) {
-          _snack('Gagal menonaktifkan: $e2');
-        }
-      } else {
-        _snack('Gagal menghapus: $e');
-      }
+      // Pesan dari penjaga di database (mis. masih ada booking aktif).
+      _snack(e.message);
     } catch (e) {
       _snack('Gagal menghapus: $e');
     }

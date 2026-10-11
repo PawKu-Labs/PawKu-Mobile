@@ -10,6 +10,7 @@ const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
 
 const int _kTabHome = 0;
+const int _kTabSchedule = 1;
 const int _kTabMitra = 2;
 
 class HomeScreen extends StatefulWidget {
@@ -33,6 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeTab(
       key: _homeKey,
       onOpenMitraTab: () => _select(_kTabMitra),
+      onOpenScheduleTab: () => _select(_kTabSchedule),
     ),
     const ScheduleTab(),
     MitraTab(onChanged: () => _homeStale = true),
@@ -65,7 +67,9 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         toolbarHeight: 56,
-        backgroundColor: AppColors.background,
+        // Beranda: AppBar oranye menyatu dengan header; tab lain: krem.
+        backgroundColor:
+            _currentIndex == _kTabHome ? AppColors.primary : AppColors.background,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,

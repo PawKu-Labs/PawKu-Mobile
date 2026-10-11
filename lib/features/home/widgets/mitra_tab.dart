@@ -200,7 +200,7 @@ class _PendingHostState extends State<_PendingHost> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
 
     final messenger = ScaffoldMessenger.of(context);
     try {

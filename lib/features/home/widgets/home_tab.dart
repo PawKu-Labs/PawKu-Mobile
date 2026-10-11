@@ -19,12 +19,17 @@ import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/petshop_gate.dart';
 import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
+import 'package:pawku/features/home/widgets/home_category_carousel.dart';
+import 'package:pawku/features/home/widgets/promo_banner_carousel.dart';
 
 class HomeTab extends StatefulWidget {
   /// Dipanggil saat banner status Mitra diketuk -- HomeScreen memakainya
   /// untuk pindah ke tab Mitra. Kalau null, jatuh ke PetshopGate seperti dulu.
   final VoidCallback? onOpenMitraTab;
-  const HomeTab({super.key, this.onOpenMitraTab});
+
+  /// Dipanggil saat kategori Makan / Mandi diketuk -- pindah ke tab Jadwal.
+  final VoidCallback? onOpenScheduleTab;
+  const HomeTab({super.key, this.onOpenMitraTab, this.onOpenScheduleTab});
 
   @override
   State<HomeTab> createState() => HomeTabState();
@@ -144,6 +149,18 @@ class HomeTabState extends State<HomeTab> {
     ];
   }
 
+  /// Aksi kategori yang butuh kucing aktif; kalau belum ada, arahkan tambah kucing.
+  void _withCat(Cat? cat, Widget Function(Cat) screen) {
+    if (cat == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tambah kucing dulu ya 🐱')),
+      );
+      _go(const CatListScreen());
+      return;
+    }
+    _go(screen(cat));
+  }
+
   Color _statusColor(ObesityStatus s) {
     switch (s) {
       case ObesityStatus.normal:
@@ -175,13 +192,36 @@ class HomeTabState extends State<HomeTab> {
         return RefreshIndicator(
           onRefresh: () async => _loadData(),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            padding: EdgeInsets.zero,
             children: [
-              Text('Hai, ${data.username} 👋',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text('Yuk rawat paw-mu hari ini',
-                  style: Theme.of(context).textTheme.bodyMedium),
+              PawHeroHeader(
+                greeting: 'Hai, ${data.username} 👋',
+                subtitle: 'Yuk rawat paw-mu hari ini',
+              ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: PawCategoryCarousel(
+                  items: defaultPawCategories(
+                    onFeeding: widget.onOpenScheduleTab,
+                    onBath: widget.onOpenScheduleTab,
+                    onVaccine: () =>
+                        _withCat(activeCat, (c) => VaccineScreen(cat: c)),
+                    onCalculator: () =>
+                        _withCat(activeCat, (c) => HealthDetailScreen(cat: c)),
+                    onWeight: () =>
+                        _withCat(activeCat, (c) => WeightScreen(cat: c)),
+                    onPetshop: () => _go(const PetshopListScreen()),
+                    onBooking: () => _go(const BookingHistoryScreen()),
+                  ),
+                ),
+              ),
+              const PromoBannerCarousel(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
               ..._buildMitraNotices(data.mitras),
               const SizedBox(height: 18),
 
@@ -340,6 +380,9 @@ class HomeTabState extends State<HomeTab> {
                   ),
                 ),
               ],
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -655,12 +698,9 @@ class _CatCarouselState extends State<_CatCarousel> {
       PageController(initialPage: widget.activeIndex);
 
   static const _accentColors = [
-    AppColors.weightAccent,
-    AppColors.vaccine,
-    AppColors.bathing,
-    AppColors.petshop,
-    AppColors.pregnancy,
-    AppColors.booking,
+    AppColors.primary,
+    AppColors.primaryDark,
+    AppColors.brown,
   ];
 
   @override
@@ -1012,7 +1052,7 @@ class _MitraPromoStrip extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, const Color(0xFF9775FA)],
+          colors: [AppColors.primary, AppColors.brown],
         ),
         boxShadow: [
           BoxShadow(

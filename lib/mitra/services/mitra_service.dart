@@ -438,9 +438,11 @@ class MitraService {
   /// berubah. Kalau RLS memblokir UPDATE, Supabase tidak melempar error,
   /// cuma 0 baris berubah -- makanya dilempar error manual di sini.
   ///
-  /// Urutan: coba HAPUS PERMANEN dulu. Kalau ditolak foreign key
-  /// (kode 23503, artinya masih ada riwayat booking yang menunjuk ke
-  /// slot ini), baru jatuh ke soft delete supaya riwayat tetap utuh.
+  /// Urutan: coba HAPUS PERMANEN dulu. Booking yang sudah selesai atau
+  /// dibatalkan tidak menghalangi, karena tanggal dan jam jadwal sudah
+  /// tersimpan di booking itu sendiri. Kalau database menolak karena masih
+  /// ada booking AKTIF di jadwal ini, baru jatuh ke soft delete supaya
+  /// booking tersebut tidak kehilangan jadwalnya.
   Future<void> deleteSlot(String id) async {
     try {
       final deleted = await supabase
@@ -450,8 +452,11 @@ class MitraService {
           .select();
       if ((deleted as List).isNotEmpty) return; // terhapus permanen
     } on PostgrestException catch (e) {
-      if (e.code != '23503') rethrow;
-      // 23503 = foreign key violation -> lanjut ke soft delete
+      // 23503 = foreign key lama; P0001 = penjaga di database ("masih punya
+      // booking yang belum selesai"). Keduanya -> lanjut ke soft delete.
+      final stillInUse = e.code == '23503' ||
+          (e.code == 'P0001' && e.message.contains('booking'));
+      if (!stillInUse) rethrow;
     }
 
     final res = await supabase

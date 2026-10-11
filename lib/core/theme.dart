@@ -6,15 +6,18 @@ import 'package:google_fonts/google_fonts.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFFF59E3D);
-  static const Color primaryDark = Color(0xFFD97E1E);
-  static const Color primarySoft = Color(0xFFFEF3E6); // background ikon/chip
-  static const Color background = Color(0xFFFFFFFF); // putih murni
+  static const Color primary = Color(0xFFE87D2F); // oranye jejak kaki
+  static const Color primaryDark = Color(0xFFC9611A);
+  static const Color primarySoft = Color(0xFFFCE3CC); // background ikon/chip
+  static const Color background = Color(0xFFFDF3E7); // krem
   static const Color surface = Colors.white; // kartu selalu putih bersih
-  static const Color textPrimary = Color(0xFF1A1A1A);
-  static const Color textSecondary = Color(0xFF6B6B6B);
-  static const Color dotInactive = Color(0xFFE0E0E0);
-  static const Color divider = Color(0xFFEEEEEE);
+  static const Color textPrimary = Color(0xFF5E2F20); // cokelat tua
+  static const Color textSecondary = Color(0xFF8C6B5D);
+  static const Color dotInactive = Color(0xFFE9D5C2);
+  static const Color divider = Color(0xFFF0E0D0);
+
+  // Palet identitas Pawku (dari logo)
+  static const Color brown = Color(0xFF5E2F20); // wordmark & outline
 
   // Warna status kesehatan
   static const Color success = Color(0xFF2E9E6B);
@@ -62,7 +65,7 @@ class AppTheme {
         surfaceTint: Colors.transparent,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

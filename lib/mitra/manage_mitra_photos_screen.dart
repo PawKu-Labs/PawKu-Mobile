@@ -245,7 +245,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
       // Foto yang sudah tidak dipakai dihapus dari penyimpanan (best effort).
       final removed = <String>[
         ..._origGallery.where((u) => !finalUrls.contains(u)),
-        if (_origLogo != null && _origLogo != logoUrl) _origLogo!,
+        if (_origLogo != null && _origLogo != logoUrl) _origLogo,
       ];
       await _service.removeStoredPhotos(removed);
 

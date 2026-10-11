@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import 'package:pawku/core/supabase_client.dart';
+import 'package:pawku/features/promo/models/promo_banner.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 
 class AdminStats {
@@ -204,5 +207,58 @@ class AdminService {
   /// Tidak bisa dibatalkan.
   Future<void> deleteAdminPermanently(String userId) async {
     await _callManageAdmin({'action': 'delete', 'userId': userId});
+  }
+
+  // ---------- Banner promosi (admin & super admin) ----------
+  // RLS di database membatasi tulis/hapus hanya untuk admin; jadi aman
+  // walau method ini somehow dipanggil dari role lain.
+  static const _bannerBucket = 'promo-banners';
+
+  Future<List<PromoBanner>> getAllBanners() async {
+    final res = await supabase
+        .from('promo_banners')
+        .select()
+        .order('sort_order')
+        .order('created_at');
+    return (res as List)
+        .map((e) => PromoBanner.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// [jpegBytes] harus sudah diproses jadi 1280x720 (lihat
+  /// banner_image_processor.dart).
+  Future<void> uploadBanner(Uint8List jpegBytes, {required int sortOrder}) async {
+    final uid = await _uid;
+    final path = '${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final bucket = supabase.storage.from(_bannerBucket);
+
+    await bucket.uploadBinary(
+      path,
+      jpegBytes,
+      fileOptions: const FileOptions(contentType: 'image/jpeg'),
+    );
+    try {
+      await supabase.from('promo_banners').insert({
+        'image_url': bucket.getPublicUrl(path),
+        'storage_path': path,
+        'sort_order': sortOrder,
+        'created_by': uid,
+      });
+    } catch (_) {
+      // Jangan tinggalkan file yatim kalau insert baris gagal.
+      await bucket.remove([path]);
+      rethrow;
+    }
+  }
+
+  Future<void> setBannerActive(String id, bool isActive) async {
+    await supabase
+        .from('promo_banners')
+        .update({'is_active': isActive}).eq('id', id);
+  }
+
+  Future<void> deleteBanner(PromoBanner banner) async {
+    await supabase.from('promo_banners').delete().eq('id', banner.id);
+    await supabase.storage.from(_bannerBucket).remove([banner.storagePath]);
   }
 }

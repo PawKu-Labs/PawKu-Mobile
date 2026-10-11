@@ -382,6 +382,10 @@ class Booking {
         service?['petshops']) as Map<String, dynamic>?;
     final reviews = json['reviews'];
 
+    // Salinan yang disimpan saat booking dibuat dipakai lebih dulu, supaya
+    // riwayat tetap utuh walau layanan atau jadwalnya sudah dihapus Mitra.
+    final slotDateRaw = (json['slot_date'] ?? slot?['date']) as String?;
+
     return Booking(
       id: json['id'] as String?,
       slotId: (json['slot_id'] as String?) ?? '',
@@ -395,14 +399,17 @@ class Booking {
           : null,
       catName: cat?['name'] as String?,
       catPhotoUrl: cat?['photo_url'] as String?,
-      serviceName: service?['name'] as String?,
-      servicePrice: (service?['price'] as num?)?.toDouble(),
+      serviceName:
+          (json['service_name'] as String?) ?? (service?['name'] as String?),
+      servicePrice: ((json['service_price'] as num?) ??
+              (service?['price'] as num?))
+          ?.toDouble(),
       petshopName: shop?['name'] as String?,
-      slotDate: slot?['date'] != null
-          ? DateTime.parse(slot!['date'] as String)
-          : null,
-      slotTime: slot?['start_time'] as String?,
-      slotEndTime: slot?['end_time'] as String?,
+      slotDate: slotDateRaw != null ? DateTime.parse(slotDateRaw) : null,
+      slotTime: (json['slot_start_time'] as String?) ??
+          (slot?['start_time'] as String?),
+      slotEndTime:
+          (json['slot_end_time'] as String?) ?? (slot?['end_time'] as String?),
       hasReview: reviews is List ? reviews.isNotEmpty : reviews != null,
       checkInAt: json['check_in_at'] != null
           ? DateTime.tryParse(json['check_in_at'] as String)
