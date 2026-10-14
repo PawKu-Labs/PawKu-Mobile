@@ -6,6 +6,7 @@ import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/account/edit_profile_screen.dart';
 import 'package:pawku/features/home/widgets/settings_tab.dart';
+import 'package:pawku/features/premium/premium_upgrade_screen.dart';
 
 /// Tab Profil: identitas akun, pintasan data pribadi, dan Pengaturan.
 class ProfileTab extends StatefulWidget {
@@ -70,10 +71,12 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  void _showComingSoon(String fitur) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$fitur belum tersedia, nyusul ya 👀')),
-    );
+  Future<void> _openPremium() async {
+    final changed = await showPremiumOffer(context);
+    if (!mounted) return;
+    // Status premium berubah (mis. percobaan gratis dimulai) -> segarkan
+    // badge premium di header profil.
+    if (changed == true) setState(() => _profileFuture = _fetchData());
   }
 
   @override
@@ -88,6 +91,14 @@ class _ProfileTabState extends State<ProfileTab> {
         final email = supabase.auth.currentUser?.email ?? '-';
         final avatarUrl = profile?['avatar_url'] as String?;
         final tier = profile?['subscription_tier'] as String? ?? 'free';
+        final expiresAt = profile?['subscription_expires_at'] != null
+            ? DateTime.tryParse(profile!['subscription_expires_at'] as String)
+            : null;
+        // Premium dianggap aktif hanya kalau belum kedaluwarsa (sama seperti
+        // aturan is_premium di database).
+        final premiumActive = tier != 'free' &&
+            expiresAt != null &&
+            expiresAt.isAfter(DateTime.now());
         final username = profile?['username'] as String? ?? 'Pengguna';
 
         final menuItems = <_MenuItemData>[
@@ -123,9 +134,9 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
           _MenuItemData(
             icon: Icons.workspace_premium_outlined,
-            title: 'Upgrade ke Premium',
+            title: premiumActive ? 'Kelola Premium' : 'Upgrade ke Premium',
             color: const Color(0xFF7048E8),
-            onTap: () => _showComingSoon('Upgrade premium'),
+            onTap: _openPremium,
           ),
           _MenuItemData(
             icon: Icons.settings_outlined,
@@ -208,7 +219,7 @@ class _ProfileTabState extends State<ProfileTab> {
                           ),
                         ),
                       ),
-                      if (tier != 'free')
+                      if (premiumActive)
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 6),

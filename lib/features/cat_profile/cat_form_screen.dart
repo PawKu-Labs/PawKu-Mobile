@@ -5,6 +5,7 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
+import 'package:pawku/features/cat_profile/cat_limit_sheet.dart';
 
 class CatFormScreen extends StatefulWidget {
   final Cat? existingCat;
@@ -77,6 +78,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
     _isNeutered = cat?.isNeutered ?? false;
     _existingPhotoUrl = cat?.photoUrl;
     _loadBreeds();
+    if (!_isEditing) _checkQuota();
   }
 
   @override
@@ -84,6 +86,20 @@ class _CatFormScreenState extends State<CatFormScreen> {
     _nameController.dispose();
     _customBreedController.dispose();
     super.dispose();
+  }
+
+  /// Kalau akun free sudah penuh, jangan biarkan user mengisi form sia-sia:
+  /// tampilkan popup lalu tutup form.
+  Future<void> _checkQuota() async {
+    final q = await _catService.getQuota();
+    if (!mounted || q == null || q.canAdd) return;
+    await showCatLimitSheet(
+      context,
+      limit: q.limit ?? 2,
+      // TODO: isi dengan aksi membuka halaman paket premium.
+      onUpgrade: null,
+    );
+    if (mounted) Navigator.of(context).pop(false);
   }
 
   Future<void> _loadBreeds() async {
@@ -213,6 +229,15 @@ class _CatFormScreenState extends State<CatFormScreen> {
       }
 
       if (mounted) Navigator.of(context).pop(true);
+    } on CatLimitReachedException catch (e) {
+      if (mounted) {
+        await showCatLimitSheet(
+          context,
+          limit: e.limit,
+          // TODO: isi dengan aksi membuka halaman paket premium.
+          onUpgrade: null,
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(

@@ -3,6 +3,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
+import 'package:pawku/features/premium/services/premium_service.dart';
 
 /// FR-16: cari petshop
 class PetshopListScreen extends StatefulWidget {
@@ -14,8 +15,13 @@ class PetshopListScreen extends StatefulWidget {
 
 class _PetshopListScreenState extends State<PetshopListScreen> {
   final _service = BookingService();
+  final _premium = PremiumService();
   final _searchController = TextEditingController();
   late Future<List<Petshop>> _future;
+
+  /// Id Mitra yang bisa menerima booking online (pemiliknya premium).
+  /// Null = gagal dimuat -> jangan tampilkan label apa pun.
+  Set<String>? _enabledIds;
 
   @override
   void initState() {
@@ -31,8 +37,18 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
 
   void _load() {
     setState(() {
-      _future = _service.searchPetshops(keyword: _searchController.text);
+      _future = _fetch();
     });
+  }
+
+  Future<List<Petshop>> _fetch() async {
+    // Dua panggilan jalan bersamaan: daftar petshop + daftar Mitra premium.
+    final (shops, enabled) = await (
+      _service.searchPetshops(keyword: _searchController.text),
+      _premium.getBookingEnabledMitraIds(),
+    ).wait;
+    _enabledIds = enabled;
+    return shops;
   }
 
   @override
@@ -153,8 +169,13 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
                       24 + MediaQuery.of(context).padding.bottom,
                     ),
                     itemCount: shops.length,
-                    itemBuilder: (context, i) =>
-                        _PetshopCard(petshop: shops[i]),
+                    itemBuilder: (context, i) => _PetshopCard(
+                      petshop: shops[i],
+                      // Gagal memuat daftar premium -> anggap bisa, jangan
+                      // menempel label yang bisa salah.
+                      bookingEnabled: _enabledIds == null ||
+                          _enabledIds!.contains(shops[i].id),
+                    ),
                   ),
                 );
               },
@@ -168,7 +189,8 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
 
 class _PetshopCard extends StatelessWidget {
   final Petshop petshop;
-  const _PetshopCard({required this.petshop});
+  final bool bookingEnabled;
+  const _PetshopCard({required this.petshop, this.bookingEnabled = true});
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +266,38 @@ class _PetshopCard extends StatelessWidget {
                           ),
                         ],
                       ),
+                    if (!bookingEnabled) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color:
+                              AppColors.textSecondary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded,
+                                size: 12, color: AppColors.textSecondary),
+                            SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                'Belum menerima booking online',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/premium/premium_gate.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/widgets/mitra_home_tab.dart';
@@ -41,6 +42,10 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
   int _currentIndex = 0;
   late List<Widget> _tabs;
 
+  /// Dinaikkan saat status premium berubah, supaya PremiumGate dibuat ulang
+  /// dan memuat status terbaru.
+  int _premiumVersion = 0;
+
   @override
   void initState() {
     super.initState();
@@ -54,11 +59,23 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
         petshop: _petshop,
         onOpenBookings: () => _select(1),
         onOpenServices: () => _select(2),
+        onPremiumChanged: _onPremiumChanged,
       ),
-      MitraBookingsTab(petshop: _petshop),
+      PremiumGate(
+        key: ValueKey(_premiumVersion),
+        mitraId: _petshop.id,
+        child: MitraBookingsTab(petshop: _petshop),
+      ),
       MitraServicesTab(petshop: _petshop),
       MitraProfileTab(petshop: _petshop, onPetshopUpdated: _refreshPetshop),
     ];
+  }
+
+  void _onPremiumChanged() {
+    setState(() {
+      _premiumVersion++;
+      _buildTabs();
+    });
   }
 
   /// Dipanggil MitraProfileTab setelah balik dari Edit Profil atau

@@ -7,7 +7,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
-import 'package:pawku/mitra/widgets/location_map_picker.dart';
+import 'package:pawku/mitra/widgets/address_location_picker.dart';
 
 /// Batas foto galeri (sama dengan constraint database mitras_gallery_max_10).
 const int kMaxGalleryPhotos = 10;
@@ -105,7 +105,6 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   final _cityController = TextEditingController();
   final _districtController = TextEditingController();
   LatLng? _pickedLocation;
-  final int _mapKey = 0;
 
   // ----- Step 3 -----
   final List<_HourInput> _hours =
@@ -921,81 +920,27 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
     );
   }
 
-  // ----- Step 2: lokasi -----
+  // ----- Step 2: lokasi (peta di atas, alamat di bawah, saling sinkron) -----
   Widget _buildStep2() {
-    final t = _type ?? MitraType.shop;
+    String? note;
+    if (_isEdit) {
+      note = 'Alamat yang tersimpan ada di kolom Alamat Lengkap. Provinsi, '
+          'kota, dan kecamatan boleh dikosongkan.';
+    } else if (widget.prefillFrom != null) {
+      note = 'Setiap Mitra punya alamat sendiri — isi alamat usaha ini.';
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _sectionTitle('ALAMAT'),
-          if (widget.prefillFrom != null && !_isEdit)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                'Setiap Mitra punya alamat sendiri — isi alamat usaha ini.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          if (_isEdit)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                'Alamat yang tersimpan ada di kolom Alamat Lengkap. Provinsi, '
-                'kota, dan kecamatan boleh dikosongkan.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          TextField(
-            controller: _addressController,
-            maxLines: 2,
-            decoration: _decoration('Alamat Lengkap'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _provinceController,
-            decoration: _decoration('Provinsi'),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _cityController,
-                  decoration: _decoration('Kota'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _districtController,
-                  decoration: _decoration('Kecamatan'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _sectionTitle('TITIK KOORDINAT'),
-          _InfoBox(
-            icon: Icons.info_rounded,
-            color: AppColors.bathing,
-            background: AppColors.bathingSoft,
-            text: 'Penting buat fitur "cari terdekat" — tap di peta buat '
-                'naro pin persis di lokasi ${t.businessWord}mu.',
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: LocationMapPicker(
-              key: ValueKey(_mapKey),
-              initialLat: _pickedLocation?.latitude,
-              initialLng: _pickedLocation?.longitude,
-              onLocationSelected: (latLng) =>
-                  setState(() => _pickedLocation = latLng),
-            ),
-          ),
-        ],
+      child: AddressLocationPicker(
+        addressController: _addressController,
+        provinceController: _provinceController,
+        cityController: _cityController,
+        districtController: _districtController,
+        location: _pickedLocation,
+        businessWord: _word,
+        addressNote: note,
+        onLocationChanged: (ll) => setState(() => _pickedLocation = ll),
       ),
     );
   }

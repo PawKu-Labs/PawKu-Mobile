@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/features/premium/premium_upgrade_screen.dart';
+import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
@@ -13,11 +15,16 @@ class MitraHomeTab extends StatefulWidget {
   final Petshop petshop;
   final VoidCallback? onOpenBookings;
   final VoidCallback? onOpenServices;
+
+  /// Dipanggil setelah status premium berubah (mis. percobaan gratis dimulai
+  /// dari kartu di Beranda), supaya tab Booking ikut membuka gemboknya.
+  final VoidCallback? onPremiumChanged;
   const MitraHomeTab({
     super.key,
     required this.petshop,
     this.onOpenBookings,
     this.onOpenServices,
+    this.onPremiumChanged,
   });
 
   @override
@@ -26,7 +33,12 @@ class MitraHomeTab extends StatefulWidget {
 
 class _MitraHomeTabState extends State<MitraHomeTab> {
   final _service = MitraService();
+  final _premium = PremiumService();
   late Future<MitraReport> _future;
+
+  /// Pemilik kucing berbeda yang mengetuk layananmu (7 hari terakhir) saat
+  /// booking online masih terkunci. 0 = tidak ada / sudah premium.
+  int _interest = 0;
 
   MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
@@ -38,8 +50,42 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
 
   void _load() {
     setState(() {
-      _future = _service.getReport(widget.petshop.id);
+      _future = _fetch();
     });
+  }
+
+  Future<MitraReport> _fetch() async {
+    final (report, interest) = await (
+      _service.getReport(widget.petshop.id),
+      _loadInterest(),
+    ).wait;
+    _interest = interest;
+    return report;
+  }
+
+  /// Gagal memuat angka minat tidak boleh merusak laporan Beranda.
+  Future<int> _loadInterest() async {
+    try {
+      final status = await _premium.getMyStatus();
+      if (status.active) return 0;
+      return (await _premium.getBookingInterestCount(widget.petshop.id)) ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  Future<void> _openPremium() async {
+    final changed = await showPremiumOffer(
+      context,
+      reason: '$_interest pemilik kucing tertarik memesan layananmu dalam 7 '
+          'hari terakhir. Aktifkan booking online supaya mereka bisa '
+          'langsung memesan.',
+    );
+    if (!mounted) return;
+    if (changed == true) {
+      widget.onPremiumChanged?.call();
+      _load();
+    }
   }
 
   @override
@@ -100,6 +146,20 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       'Terima atau tolak sebelum jadwalnya lewat, kalau tidak booking otomatis kedaluwarsa.',
                   actionLabel: 'Lihat booking',
                   onTap: widget.onOpenBookings,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_interest > 0) ...[
+                _NudgeCard(
+                  icon: Icons.groups_rounded,
+                  color: AppColors.warning,
+                  soft: AppColors.warning.withValues(alpha: 0.12),
+                  title: '$_interest pemilik kucing tertarik memesan',
+                  message:
+                      'Dalam 7 hari terakhir mereka membuka layananmu, tapi '
+                      'booking online belum aktif.',
+                  actionLabel: 'Aktifkan booking online',
+                  onTap: _openPremium,
                 ),
                 const SizedBox(height: 12),
               ],

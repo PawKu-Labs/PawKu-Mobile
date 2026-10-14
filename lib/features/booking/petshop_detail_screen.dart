@@ -4,6 +4,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/booking_form_screen.dart';
+import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/features/booking/hotel_booking_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/widgets/location_map_picker.dart';
@@ -20,6 +21,7 @@ class PetshopDetailScreen extends StatefulWidget {
 
 class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   final _service = BookingService();
+  final _premium = PremiumService();
   late Future<_DetailData> _future;
 
   MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
@@ -39,11 +41,12 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
   Future<_DetailData> _fetch() async {
     final id = widget.petshop.id;
     // Empat query jalan bersamaan, bukan satu-satu.
-    final (services, rating, hours, reviews) = await (
+    final (services, rating, hours, reviews, bookingEnabled) = await (
       _service.getServices(id),
       _service.getPetshopRating(id),
       _service.getOperatingHours(id),
       _service.getPetshopReviews(id),
+      _premium.isMitraBookingEnabled(id),
     ).wait;
     return _DetailData(
       services: services,
@@ -51,14 +54,8 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
       reviewCount: rating.count,
       hours: hours,
       reviews: reviews,
+      bookingEnabled: bookingEnabled,
     );
-  }
-
-  String _normalizePhone(String raw) {
-    var digits = raw.replaceAll(RegExp(r'[^0-9+]'), '');
-    if (digits.startsWith('+')) digits = digits.substring(1);
-    if (digits.startsWith('0')) digits = '62${digits.substring(1)}';
-    return digits;
   }
 
   Future<void> _launch(Uri uri) async {
@@ -70,9 +67,6 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
     }
   }
 
-  void _call(String phone) => _launch(Uri.parse('tel:$phone'));
-  void _whatsapp(String phone) =>
-      _launch(Uri.parse('https://wa.me/${_normalizePhone(phone)}'));
   void _route(double lat, double lng) => _launch(Uri.parse(
       'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'));
 
@@ -236,26 +230,6 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
               // ---------- AKSI CEPAT ----------
               Row(
                 children: [
-                  if (p.phoneNumber != null) ...[
-                    Expanded(
-                      child: _ActionButton(
-                        icon: Icons.call_rounded,
-                        label: 'Telepon',
-                        color: AppColors.primary,
-                        onTap: () => _call(p.phoneNumber!),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ActionButton(
-                        icon: Icons.chat_rounded,
-                        label: 'WhatsApp',
-                        color: const Color(0xFF25D366),
-                        onTap: () => _whatsapp(p.phoneNumber!),
-                      ),
-                    ),
-                    if (hasCoords) const SizedBox(width: 10),
-                  ],
                   if (hasCoords)
                     Expanded(
                       child: _ActionButton(
@@ -401,6 +375,10 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                   color: AppColors.primary,
                   text: 'Layanan & Harga'),
               const SizedBox(height: 10),
+              if (!data.bookingEnabled && data.services.isNotEmpty) ...[
+                _BookingUnavailableBanner(label: info.label),
+                const SizedBox(height: 10),
+              ],
               if (data.services.isEmpty)
                 _Card(
                   child: Center(
@@ -415,7 +393,25 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                 ...data.services.map((s) => _ServiceTile(
                       service: s,
                       info: info,
+                      locked: !data.bookingEnabled,
                       onTap: () async {
+                        // Mitra belum premium: booking online ditolak
+                        // database, jadi jangan biarkan pemilik kucing
+                        // mengisi form sia-sia.
+                        if (!data.bookingEnabled) {
+                          // Catat minat supaya Mitra tahu ada yang mau
+                          // memesan (hanya angka, tanpa nama).
+                          _premium.logBookingInterest(p.id, s.id);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '${info.label} ini belum membuka booking '
+                                'online.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         await Navigator.of(context).push(
                           MaterialPageRoute(
                             // Hotel: booking menginap (tanggal), bukan slot jadwal.
@@ -897,8 +893,16 @@ class _ServiceTile extends StatelessWidget {
   final PetshopService service;
   final MitraTypeInfo info;
   final VoidCallback onTap;
-  const _ServiceTile(
-      {required this.service, required this.info, required this.onTap});
+
+  /// true = Mitra belum membuka booking online (belum premium): tile tetap
+  /// tampil sebagai daftar harga, tapi diberi gembok.
+  final bool locked;
+  const _ServiceTile({
+    required this.service,
+    required this.info,
+    required this.onTap,
+    this.locked = false,
+  });
 
   IconData _icon() {
     final n = service.name.toLowerCase();
@@ -951,10 +955,16 @@ class _ServiceTile extends StatelessWidget {
         trailing: Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
+            color: locked
+                ? AppColors.textSecondary.withValues(alpha: 0.12)
+                : color.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
-          child: Icon(Icons.chevron_right_rounded, color: color, size: 20),
+          child: Icon(
+            locked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+            color: locked ? AppColors.textSecondary : color,
+            size: 20,
+          ),
         ),
         onTap: onTap,
       ),
@@ -1302,11 +1312,61 @@ class _DetailData {
   final int reviewCount;
   final List<OperatingHour> hours;
   final List<PetshopReview> reviews;
+
+  /// false = pemilik Mitra belum premium, booking online belum bisa dipakai.
+  final bool bookingEnabled;
   _DetailData({
     required this.services,
     this.avgRating,
     required this.reviewCount,
     required this.hours,
     required this.reviews,
+    this.bookingEnabled = true,
   });
+}
+
+/// Keterangan di atas daftar layanan kalau Mitra belum membuka booking online.
+class _BookingUnavailableBanner extends StatelessWidget {
+  final String label;
+  const _BookingUnavailableBanner({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outline_rounded,
+              size: 20, color: AppColors.warning),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Booking online belum tersedia',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text(
+                  '$label ini belum membuka booking lewat aplikasi. '
+                  'Daftar layanan dan harga tetap bisa dilihat.',
+                  style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

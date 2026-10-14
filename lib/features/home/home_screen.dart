@@ -4,6 +4,7 @@ import 'package:pawku/features/home/widgets/home_tab.dart';
 import 'package:pawku/features/home/widgets/schedule_tab.dart';
 import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/profile_tab.dart';
+import 'package:pawku/features/notifications/notification_bell.dart';
 
 const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
@@ -90,16 +91,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            child: IconButton(
-              icon: const Icon(Icons.notifications_outlined,
-                  size: 20, color: AppColors.primary),
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Notifikasi belum tersedia, nyusul ya 👀'),
-                  ),
-                );
-              },
+            // Lonceng dengan lencana jumlah belum dibaca; ketuk untuk
+            // membuka halaman Notifikasi.
+            child: const NotificationBell(
+              color: AppColors.primary,
+              size: 20,
             ),
           ),
         ],
