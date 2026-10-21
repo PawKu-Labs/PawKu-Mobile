@@ -3,14 +3,13 @@ import 'package:pawku/core/theme.dart';
 
 /// Popup saat akun free sudah mencapai batas jumlah kucing.
 ///
-/// [onUpgrade] diisi dengan aksi membuka halaman paket premium. Kalau null,
-/// popup hanya menampilkan info dengan tombol "Mengerti".
-Future<void> showCatLimitSheet(
+/// Mengembalikan true kalau user menekan "Lihat Paket Premium", supaya
+/// pemanggil membuka halaman Premium Pemilik Kucing.
+Future<bool> showCatLimitSheet(
   BuildContext context, {
   int limit = 2,
-  VoidCallback? onUpgrade,
-}) {
-  return showModalBottomSheet<void>(
+}) async {
+  final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -69,55 +68,33 @@ Future<void> showCatLimitSheet(
             style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(height: 1.45),
           ),
           const SizedBox(height: 24),
-          if (onUpgrade != null) ...[
-            SizedBox(
-              height: 52,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  onUpgrade();
-                },
-                icon: const Icon(Icons.workspace_premium_rounded, size: 20),
-                label: const Text(
-                  'Lihat Paket Premium',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+          SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.workspace_premium_rounded, size: 20),
+              label: const Text(
+                'Lihat Paket Premium',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Nanti saja'),
-            ),
-          ] else
-            SizedBox(
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: const Text(
-                  'Mengerti',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                ),
-              ),
-            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Nanti saja'),
+          ),
         ],
       ),
     ),
   );
+  return result == true;
 }

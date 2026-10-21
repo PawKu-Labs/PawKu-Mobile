@@ -19,10 +19,25 @@ class AppColors {
   // Palet identitas Pawku (dari logo)
   static const Color brown = Color(0xFF5E2F20); // wordmark & outline
 
-  // Warna status kesehatan
+  // Warna status (selaras dengan palet hangat Pawku)
   static const Color success = Color(0xFF2E9E6B);
+  static const Color successSoft = Color(0xFFDDF3E9);
   static const Color warning = Color(0xFFE8A33D);
+  static const Color warningSoft = Color(0xFFFCEFD6);
   static const Color danger = Color(0xFFD9534F);
+  static const Color dangerSoft = Color(0xFFFBE3E2);
+  static const Color info = Color(0xFF3FA9D6);
+  static const Color infoSoft = Color(0xFFDCF3FC);
+
+  // Warna status booking (dipakai dashboard mitra) — satu arti, satu warna
+  static const Color statusPending = warning; // menunggu respons
+  static const Color statusConfirmed = primary; // dikonfirmasi
+  static const Color statusInService = info; // dilayani / menginap
+  static const Color statusDone = success; // selesai
+
+  // Warna identitas per jenis mitra (dashboard mitra)
+  static const Color mitraHotel = Color(0xFF9A6B4F); // cokelat hangat
+  static const Color mitraHotelSoft = Color(0xFFF3E6DC);
 
   // Palet warna "fun" per kategori — dipakai di Home, Profile, & Jadwal
   // supaya tiap fitur punya identitas warna sendiri (bukan monoton ungu).
@@ -61,6 +76,7 @@ class AppTheme {
         seedColor: AppColors.primary,
         primary: AppColors.primary,
         surface: AppColors.surface,
+        onSurface: AppColors.textPrimary,
         // Matikan tint otomatis M3 yang bikin semua permukaan keunguan
         surfaceTint: Colors.transparent,
       ),

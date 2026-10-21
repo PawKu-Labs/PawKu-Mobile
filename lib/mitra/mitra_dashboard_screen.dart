@@ -160,7 +160,7 @@ class _MitraContextBar extends StatelessWidget {
             width: 8,
             height: 8,
             decoration: const BoxDecoration(
-              color: AppColors.petshop,
+              color: AppColors.primary,
               shape: BoxShape.circle,
             ),
           ),
@@ -173,6 +173,7 @@ class _MitraContextBar extends StatelessWidget {
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
@@ -182,7 +183,7 @@ class _MitraContextBar extends StatelessWidget {
             label: const Text('Ganti'),
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
-              foregroundColor: AppColors.petshop,
+              foregroundColor: AppColors.primary,
             ),
           ),
         ],
@@ -230,7 +231,7 @@ class _MitraFloatingNav extends StatelessWidget {
         border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
+            color: AppColors.brown.withValues(alpha: 0.08),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -288,7 +289,7 @@ class _NavItem extends StatelessWidget {
             height: 44,
             padding: EdgeInsets.symmetric(horizontal: selected ? 14 : 10),
             decoration: BoxDecoration(
-              color: selected ? AppColors.petshop : Colors.transparent,
+              color: selected ? AppColors.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(

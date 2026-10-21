@@ -94,7 +94,9 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
         }
         if (snapshot.hasError) {
           return Center(
@@ -117,6 +119,7 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
         final info = _info;
 
         return RefreshIndicator(
+          color: AppColors.primary,
           onRefresh: () async => _load(),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
@@ -126,8 +129,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
               if (r.layananAktif == 0) ...[
                 _NudgeCard(
                   icon: Icons.add_circle_outline_rounded,
-                  color: info.color,
-                  soft: info.soft,
+                  color: AppColors.primary,
+                  soft: AppColors.primarySoft,
                   title: 'Belum ada layanan aktif',
                   message:
                       'Tambahkan layanan dulu supaya ${info.label} kamu bisa dibooking.',
@@ -139,8 +142,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
               if (r.menunggu > 0) ...[
                 _NudgeCard(
                   icon: Icons.notifications_active_rounded,
-                  color: AppColors.feeding,
-                  soft: AppColors.feedingSoft,
+                  color: AppColors.statusPending,
+                  soft: AppColors.warningSoft,
                   title: '${r.menunggu} booking menunggu responsmu',
                   message:
                       'Terima atau tolak sebelum jadwalnya lewat, kalau tidak booking otomatis kedaluwarsa.',
@@ -152,8 +155,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
               if (_interest > 0) ...[
                 _NudgeCard(
                   icon: Icons.groups_rounded,
-                  color: AppColors.warning,
-                  soft: AppColors.warning.withValues(alpha: 0.12),
+                  color: AppColors.primary,
+                  soft: AppColors.primarySoft,
                   title: '$_interest pemilik kucing tertarik memesan',
                   message:
                       'Dalam 7 hari terakhir mereka membuka layananmu, tapi '
@@ -170,8 +173,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       label: 'Booking hari ini',
                       value: '${r.bookingHariIni}',
                       icon: Icons.today_rounded,
-                      color: AppColors.booking,
-                      softColor: AppColors.bookingSoft,
+                      color: AppColors.statusConfirmed,
+                      softColor: AppColors.primarySoft,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -180,8 +183,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       label: 'Menunggu',
                       value: '${r.menunggu}',
                       icon: Icons.hourglass_top_rounded,
-                      color: AppColors.feeding,
-                      softColor: AppColors.feedingSoft,
+                      color: AppColors.statusPending,
+                      softColor: AppColors.warningSoft,
                     ),
                   ),
                 ],
@@ -194,8 +197,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       label: info.inServiceLabel,
                       value: '${r.dilayani}',
                       icon: info.icon,
-                      color: info.color,
-                      softColor: info.soft,
+                      color: AppColors.statusInService,
+                      softColor: AppColors.infoSoft,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -204,8 +207,8 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                       label: 'Selesai',
                       value: '${r.selesai}',
                       icon: Icons.celebration_rounded,
-                      color: AppColors.weightAccent,
-                      softColor: AppColors.weightAccentSoft,
+                      color: AppColors.statusDone,
+                      softColor: AppColors.successSoft,
                     ),
                   ),
                 ],
@@ -215,8 +218,10 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
               const SizedBox(height: 28),
               _SectionTitle(
                 icon: Icons.event_available_rounded,
-                color: AppColors.booking,
-                text: info.code == 'PAW_HOTEL' ? 'Tamu hari ini' : 'Jadwal hari ini',
+                color: AppColors.primary,
+                text: info.code == 'PAW_HOTEL'
+                    ? 'Tamu hari ini'
+                    : 'Jadwal hari ini',
               ),
               const SizedBox(height: 14),
               if (r.jadwalHariIni.isEmpty)
@@ -248,9 +253,9 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                   ),
                 ),
               const SizedBox(height: 28),
-              _SectionTitle(
+              const _SectionTitle(
                 icon: Icons.local_fire_department_rounded,
-                color: AppColors.vaccine,
+                color: AppColors.primary,
                 text: 'Layanan Terlaris',
               ),
               const SizedBox(height: 14),
@@ -266,7 +271,7 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.weightAccentSoft,
+                    color: AppColors.successSoft,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: Row(
@@ -279,7 +284,7 @@ class _MitraHomeTabState extends State<MitraHomeTab> {
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(Icons.check_circle_rounded,
-                            size: 19, color: AppColors.weightAccent),
+                            size: 19, color: AppColors.success),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -427,7 +432,9 @@ class _NudgeCard extends StatelessWidget {
               children: [
                 Text(title,
                     style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 14)),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppColors.textPrimary)),
                 const SizedBox(height: 3),
                 Text(message, style: Theme.of(context).textTheme.bodyMedium),
                 if (onTap != null) ...[
@@ -476,7 +483,9 @@ class _IncomeRatingCard extends StatelessWidget {
                   Text(
                     formatRupiah(report.pendapatanBulanIni),
                     style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.bold),
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -499,12 +508,14 @@ class _IncomeRatingCard extends StatelessWidget {
                   Row(
                     children: [
                       const Icon(Icons.star_rounded,
-                          size: 22, color: AppColors.vaccine),
+                          size: 22, color: AppColors.warning),
                       const SizedBox(width: 4),
                       Text(
                         hasRating ? report.avgRating!.toStringAsFixed(1) : '-',
                         style: const TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.bold),
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary),
                       ),
                     ],
                   ),
@@ -540,10 +551,10 @@ class _TodayRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final inService = booking.status == 'dilayani';
     final color = inService
-        ? AppColors.bathing
+        ? AppColors.statusInService
         : booking.status == 'dikonfirmasi'
-            ? AppColors.booking
-            : AppColors.feeding;
+            ? AppColors.statusConfirmed
+            : AppColors.statusPending;
     final statusText = inService ? inServiceLabel : booking.statusLabel;
 
     return Padding(
@@ -558,7 +569,10 @@ class _TodayRow extends StatelessWidget {
                   : booking.slotTime != null && booking.slotTime!.length >= 5
                       ? booking.slotTime!.substring(0, 5)
                       : '-',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: AppColors.textPrimary),
             ),
           ),
           Expanded(
@@ -568,7 +582,9 @@ class _TodayRow extends StatelessWidget {
                 Text(
                   '${booking.catName ?? 'Kucing'} • #${booking.queueNumber ?? '-'}',
                   style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 13),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: AppColors.textPrimary),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -620,12 +636,14 @@ class _TopServices extends StatelessWidget {
                     const Padding(
                       padding: EdgeInsets.only(right: 6),
                       child: Icon(Icons.star_rounded,
-                          size: 16, color: AppColors.vaccine),
+                          size: 16, color: AppColors.warning),
                     ),
                   Expanded(
                     child: Text(entry.key,
                         style: const TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 13)),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: AppColors.textPrimary)),
                   ),
                   Text('${entry.value} booking',
                       style: Theme.of(context).textTheme.bodyMedium),
@@ -640,7 +658,9 @@ class _TopServices extends StatelessWidget {
                   backgroundColor:
                       AppColors.dotInactive.withValues(alpha: 0.5),
                   valueColor: AlwaysStoppedAnimation(
-                    isTop ? AppColors.vaccine : AppColors.booking,
+                    isTop
+                        ? AppColors.primary
+                        : AppColors.primary.withValues(alpha: 0.35),
                   ),
                 ),
               ),
@@ -685,7 +705,7 @@ class _SurfaceCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.brown.withValues(alpha: 0.05),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -711,10 +731,10 @@ class _EmptyCard extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: const BoxDecoration(
-              color: AppColors.vaccineSoft,
+              color: AppColors.primarySoft,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 26, color: AppColors.vaccine),
+            child: Icon(icon, size: 26, color: AppColors.primary),
           ),
           const SizedBox(height: 12),
           Text(message, style: Theme.of(context).textTheme.bodyMedium),

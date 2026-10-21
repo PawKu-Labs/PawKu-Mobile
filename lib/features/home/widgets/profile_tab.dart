@@ -6,7 +6,7 @@ import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/account/edit_profile_screen.dart';
 import 'package:pawku/features/home/widgets/settings_tab.dart';
-import 'package:pawku/features/premium/premium_upgrade_screen.dart';
+import 'package:pawku/features/premium/premium_entry.dart';
 
 /// Tab Profil: identitas akun, pintasan data pribadi, dan Pengaturan.
 class ProfileTab extends StatefulWidget {
@@ -49,6 +49,14 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
+  /// Langganan dianggap aktif hanya kalau belum kedaluwarsa (sama seperti
+  /// aturan is_premium / is_owner_premium di database).
+  bool _isActive(String? tier, dynamic expiresRaw) {
+    if (tier == null || tier == 'free') return false;
+    final exp = expiresRaw is String ? DateTime.tryParse(expiresRaw) : null;
+    return exp != null && exp.isAfter(DateTime.now());
+  }
+
   Future<void> _openEditProfile() async {
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const EditProfileScreen()),
@@ -71,12 +79,37 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Future<void> _openPremium() async {
-    final changed = await showPremiumOffer(context);
+  Future<void> _openPremium({
+    required bool ownerActive,
+    required bool mitraActive,
+  }) async {
+    final changed = await openPremiumFromProfile(
+      context,
+      ownerActive: ownerActive,
+      mitraActive: mitraActive,
+    );
     if (!mounted) return;
     // Status premium berubah (mis. percobaan gratis dimulai) -> segarkan
     // badge premium di header profil.
     if (changed == true) setState(() => _profileFuture = _fetchData());
+  }
+
+  Widget _badge(String text, {required Color bg, required Color fg}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: fg,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+      ),
+    );
   }
 
   @override
@@ -90,16 +123,16 @@ class _ProfileTabState extends State<ProfileTab> {
         final profile = snapshot.data;
         final email = supabase.auth.currentUser?.email ?? '-';
         final avatarUrl = profile?['avatar_url'] as String?;
-        final tier = profile?['subscription_tier'] as String? ?? 'free';
-        final expiresAt = profile?['subscription_expires_at'] != null
-            ? DateTime.tryParse(profile!['subscription_expires_at'] as String)
-            : null;
-        // Premium dianggap aktif hanya kalau belum kedaluwarsa (sama seperti
-        // aturan is_premium di database).
-        final premiumActive = tier != 'free' &&
-            expiresAt != null &&
-            expiresAt.isAfter(DateTime.now());
         final username = profile?['username'] as String? ?? 'Pengguna';
+
+        // Dua langganan terpisah: Mitra dan Pemilik Kucing.
+        final mitraTier = profile?['subscription_tier'] as String? ?? 'free';
+        final ownerTier =
+            profile?['owner_subscription_tier'] as String? ?? 'free';
+        final mitraActive =
+            _isActive(mitraTier, profile?['subscription_expires_at']);
+        final ownerActive =
+            _isActive(ownerTier, profile?['owner_subscription_expires_at']);
 
         final menuItems = <_MenuItemData>[
           _MenuItemData(
@@ -134,9 +167,14 @@ class _ProfileTabState extends State<ProfileTab> {
           ),
           _MenuItemData(
             icon: Icons.workspace_premium_outlined,
-            title: premiumActive ? 'Kelola Premium' : 'Upgrade ke Premium',
+            title: (ownerActive && mitraActive)
+                ? 'Kelola Premium'
+                : 'Upgrade ke Premium',
             color: const Color(0xFF7048E8),
-            onTap: _openPremium,
+            onTap: () => _openPremium(
+              ownerActive: ownerActive,
+              mitraActive: mitraActive,
+            ),
           ),
           _MenuItemData(
             icon: Icons.settings_outlined,
@@ -202,39 +240,25 @@ class _ProfileTabState extends State<ProfileTab> {
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          _roleLabel(profile?['role'] as String?),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
-                          ),
-                        ),
+                      _badge(
+                        _roleLabel(profile?['role'] as String?),
+                        bg: Colors.white.withValues(alpha: 0.22),
+                        fg: Colors.white,
                       ),
-                      if (premiumActive)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFD43B),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            tier.toUpperCase(),
-                            style: const TextStyle(
-                              color: Color(0xFF7A4E00),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
+                      if (ownerActive)
+                        _badge(
+                          'PEMILIK ${ownerTier.toUpperCase()}',
+                          bg: const Color(0xFFFFD43B),
+                          fg: const Color(0xFF7A4E00),
+                        ),
+                      if (mitraActive)
+                        _badge(
+                          'MITRA ${mitraTier.toUpperCase()}',
+                          bg: const Color(0xFFFFD43B),
+                          fg: const Color(0xFF7A4E00),
                         ),
                     ],
                   ),

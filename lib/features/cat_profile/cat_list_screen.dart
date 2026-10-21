@@ -4,6 +4,7 @@ import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_form_screen.dart';
 import 'package:pawku/features/cat_profile/cat_limit_sheet.dart';
+import 'package:pawku/features/premium/owner_premium_upgrade_screen.dart';
 import 'package:pawku/features/health_tracker/health_detail_screen.dart';
 
 class CatListScreen extends StatefulWidget {
@@ -72,18 +73,19 @@ class _CatListScreenState extends State<CatListScreen> {
     final quota = await _catService.getQuota() ?? _quota;
     if (!mounted) return;
     if (quota != null && !quota.canAdd) {
-      await showCatLimitSheet(
-        context,
-        limit: quota.limit ?? 2,
-        // TODO: isi dengan aksi membuka halaman paket premium.
-        onUpgrade: null,
-      );
+      final upgrade = await showCatLimitSheet(context, limit: quota.limit ?? 2);
+      if (upgrade && mounted) await _openUpgrade();
       return;
     }
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const CatFormScreen()),
     );
     // Tidak perlu reload manual: CatService.catsVersion sudah memicunya.
+  }
+
+  Future<void> _openUpgrade() async {
+    final changed = await showOwnerPremiumOffer(context);
+    if (changed == true && mounted) _loadCats();
   }
 
   Future<void> _openProfile(Cat cat) async {
@@ -174,7 +176,7 @@ class _CatListScreenState extends State<CatListScreen> {
         itemCount: cats.length + (hasBanner ? 1 : 0),
         itemBuilder: (context, index) {
           if (hasBanner && index == 0) {
-            return _QuotaBanner(quota: quota, onTapFull: _addCat);
+            return _QuotaBanner(quota: quota, onTapFull: _openUpgrade);
           }
           final i = hasBanner ? index - 1 : index;
           final cat = cats[i];
