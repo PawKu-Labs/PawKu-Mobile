@@ -179,15 +179,17 @@ class _CategoryTile extends StatelessWidget {
 
 /// Baris 1: PawShop, PawClinic, PawGrooming, PawHotel
 /// Baris 2: Mandi, Vaksin, Berat, Booking
+/// Baris 1: PawShop, PawClinic, PawGrooming, PawHotel
+/// Baris 2: Mandi, Berat, Booking, Lainnya
 class PawHomeCategories extends StatelessWidget {
   final VoidCallback? onShop;
   final VoidCallback? onClinic;
   final VoidCallback? onGrooming;
   final VoidCallback? onHotel;
   final VoidCallback? onBath;
-  final VoidCallback? onVaccine;
   final VoidCallback? onWeight;
   final VoidCallback? onBooking;
+  final VoidCallback? onMore;
 
   const PawHomeCategories({
     super.key,
@@ -196,9 +198,9 @@ class PawHomeCategories extends StatelessWidget {
     this.onGrooming,
     this.onHotel,
     this.onBath,
-    this.onVaccine,
     this.onWeight,
     this.onBooking,
+    this.onMore,
   });
 
   @override
@@ -219,9 +221,9 @@ class PawHomeCategories extends StatelessWidget {
           const SizedBox(height: 12),
           PawCategoryRow(items: [
             PawCategory(icon: Icons.bathtub_outlined, label: 'Mandi', tint: whiteTint, onTap: onBath),
-            PawCategory(icon: Icons.vaccines_outlined, label: 'Vaksin', tint: orangeTint, onTap: onVaccine),
-            PawCategory(icon: Icons.monitor_weight_outlined, label: 'Berat', tint: whiteTint, onTap: onWeight),
-            PawCategory(icon: Icons.receipt_long_outlined, label: 'Booking', tint: orangeTint, onTap: onBooking),
+            PawCategory(icon: Icons.monitor_weight_outlined, label: 'Berat', tint: orangeTint, onTap: onWeight),
+            PawCategory(icon: Icons.receipt_long_outlined, label: 'Booking', tint: whiteTint, onTap: onBooking),
+            PawCategory(icon: Icons.grid_view_rounded, label: 'Lainnya', tint: orangeTint, onTap: onMore),
           ]),
         ],
       ),

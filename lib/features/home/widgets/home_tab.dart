@@ -23,6 +23,7 @@ import 'package:pawku/mitra/petshop_gate.dart';
 import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
 import 'package:pawku/features/home/widgets/home_category_carousel.dart';
 import 'package:pawku/features/home/widgets/promo_banner_carousel.dart';
+import 'package:pawku/features/home/widgets/menu.dart';
 
 class HomeTab extends StatefulWidget {
   /// Dipanggil saat banner status Mitra diketuk -- HomeScreen memakainya
@@ -163,6 +164,33 @@ class HomeTabState extends State<HomeTab> {
     _go(screen(cat));
   }
 
+  /// Buka halaman menu lengkap (menu.dart).
+  void _openMenu(Cat? activeCat) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MenuScreen(
+          onShop: widget.onOpenMitraTab ??
+              () => _go(const PetshopListScreen()),
+          onClinic: widget.onOpenMitraTab ??
+              () => _go(const PetshopListScreen()),
+          onGrooming: widget.onOpenMitraTab ??
+              () => _go(const PetshopListScreen()),
+          onHotel: widget.onOpenMitraTab ??
+              () => _go(const PetshopListScreen()),
+          onBath: widget.onOpenScheduleTab,
+          onWeight: () => _withCat(activeCat, (c) => WeightScreen(cat: c)),
+          onVaccine: () => _withCat(activeCat, (c) => VaccineScreen(cat: c)),
+          onHealth: () =>
+              _withCat(activeCat, (c) => HealthDetailScreen(cat: c)),
+          onMyCats: () => _go(const CatListScreen()),
+          onBooking: () => _go(const BookingHistoryScreen()),
+          onFindPetshop: () => _go(const PetshopListScreen()),
+          onBecomeMitra: () => _go(const PetshopGate()),
+        ),
+      ),
+    );
+  }
+
   Color _statusColor(ObesityStatus s) {
     switch (s) {
       case ObesityStatus.normal:
@@ -223,7 +251,7 @@ class HomeTabState extends State<HomeTab> {
                       ),
               ),
               // Kategori: PawShop, PawClinic, PawGrooming, PawHotel,
-              // lalu Mandi, Vaksin, Berat, Booking.
+              // lalu Mandi, Berat, Booking, Lainnya (menu lengkap).
               PawHomeCategories(
                 onShop: widget.onOpenMitraTab ??
                     () => _go(const PetshopListScreen()),
@@ -234,11 +262,10 @@ class HomeTabState extends State<HomeTab> {
                 onHotel: widget.onOpenMitraTab ??
                     () => _go(const PetshopListScreen()),
                 onBath: widget.onOpenScheduleTab,
-                onVaccine: () =>
-                    _withCat(activeCat, (c) => VaccineScreen(cat: c)),
                 onWeight: () =>
                     _withCat(activeCat, (c) => WeightScreen(cat: c)),
                 onBooking: () => _go(const BookingHistoryScreen()),
+                onMore: () => _openMenu(activeCat),
               ),
               // Banner promo di bawah kategori.
               const PromoBannerCarousel(),
@@ -361,7 +388,7 @@ class HomeTabState extends State<HomeTab> {
                       ),
 
                     const SizedBox(height: 24),
-                    Text('Pet center terdekat',
+                    Text('Paw Shop terdekat',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 10),
                     if (data.petshops.isEmpty)
@@ -382,7 +409,7 @@ class HomeTabState extends State<HomeTab> {
                         width: double.infinity,
                         child: OutlinedButton(
                           onPressed: () => _go(const PetshopListScreen()),
-                          child: const Text('Temukan petshop lainnya'),
+                          child: const Text('Temukan PawShop lainnya'),
                         ),
                       ),
                     ],
