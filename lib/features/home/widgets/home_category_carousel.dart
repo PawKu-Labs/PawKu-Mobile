@@ -1,12 +1,12 @@
 // lib/features/home/widgets/home_category_carousel.dart
 //
-// Dua widget baru untuk Beranda PawKu:
-//   1. PawHeroHeader        -> header oranye berwarna (gantikan bagian atas putih)
-//   2. PawCategoryCarousel  -> deretan kategori yang geser sendiri tiap 3 detik
+// Widget Beranda PawKu:
+//   1. PawHeroHeader   -> header oranye berwarna
+//   2. PawCategoryRow  -> baris kategori statis (4 item, tanpa geser)
+//   3. PawHomeCategories -> dua baris kategori Beranda
 //
 // Warna diambil dari AppColors (core/theme.dart).
 
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 
@@ -110,78 +110,18 @@ class PawCategory {
   });
 }
 
-class PawCategoryCarousel extends StatefulWidget {
+/// Satu baris kategori statis. Tiap item dapat lebar sama (Expanded),
+/// jadi 4 item selalu pas satu layar, tidak ada geser-geser.
+class PawCategoryRow extends StatelessWidget {
   final List<PawCategory> items;
-  final Duration interval;
-  final double viewportFraction;
-
-  const PawCategoryCarousel({
-    super.key,
-    required this.items,
-    this.interval = const Duration(seconds: 3),
-    this.viewportFraction = 0.25, // 4 item kelihatan sekaligus
-  });
-
-  @override
-  State<PawCategoryCarousel> createState() => _PawCategoryCarouselState();
-}
-
-class _PawCategoryCarouselState extends State<PawCategoryCarousel> {
-  late final PageController _controller;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    // Mulai dari halaman besar kelipatan jumlah item -> looping tak terbatas.
-    final start = widget.items.length * 1000;
-    _controller = PageController(
-      viewportFraction: widget.viewportFraction,
-      initialPage: start,
-    );
-    _startTimer();
-  }
-
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(widget.interval, (_) {
-      if (!mounted || !_controller.hasClients) return;
-      // HomeScreen pakai IndexedStack: saat tab lain aktif, TickerMode
-      // dimatikan. Jangan geser kalau Beranda lagi gak kelihatan.
-      if (!TickerMode.valuesOf(context).enabled) return;
-      _controller.nextPage(
-        duration: const Duration(milliseconds: 500),
-        curve: Curves.easeInOut,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
+  const PawCategoryRow({super.key, required this.items});
 
   @override
   Widget build(BuildContext context) {
-    final n = widget.items.length;
-    return SizedBox(
-      height: 96,
-      // Pause saat jari menyentuh, lanjut lagi setelah dilepas.
-      child: Listener(
-        onPointerDown: (_) => _timer?.cancel(),
-        onPointerUp: (_) => _startTimer(),
-        onPointerCancel: (_) => _startTimer(),
-        child: PageView.builder(
-          controller: _controller,
-          padEnds: false,
-          itemBuilder: (context, index) {
-            final item = widget.items[index % n];
-            return _CategoryTile(item: item);
-          },
-        ),
-      ),
+    return Row(
+      children: [
+        for (final item in items) Expanded(child: _CategoryTile(item: item)),
+      ],
     );
   }
 }
@@ -195,60 +135,96 @@ class _CategoryTile extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: item.onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: item.tint,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: AppColors.brown.withValues(alpha: 0.12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                color: item.tint,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.brown.withValues(alpha: 0.12),
+                ),
+              ),
+              child: Icon(item.icon, size: 28, color: AppColors.brown),
+            ),
+            const SizedBox(height: 6),
+            // FittedBox: "PawGrooming" tetap muat di HP layar sempit.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.label,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.brown,
+                ),
               ),
             ),
-            child: Icon(item.icon, size: 28, color: AppColors.brown),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.brown,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// DAFTAR KATEGORI
+// DUA BARIS KATEGORI
 // ---------------------------------------------------------------------------
 
-List<PawCategory> defaultPawCategories({
-  VoidCallback? onFeeding,
-  VoidCallback? onBath,
-  VoidCallback? onVaccine,
-  VoidCallback? onCalculator,
-  VoidCallback? onWeight,
-  VoidCallback? onPetshop,
-  VoidCallback? onBooking,
-}) {
-  final orangeTint = AppColors.primary.withValues(alpha: 0.22);
-  const whiteTint = Colors.white;
-  return [
-    PawCategory(icon: Icons.restaurant, label: 'Makan', tint: orangeTint, onTap: onFeeding),
-    PawCategory(icon: Icons.bathtub_outlined, label: 'Mandi', tint: whiteTint, onTap: onBath),
-    PawCategory(icon: Icons.vaccines_outlined, label: 'Vaksin', tint: orangeTint, onTap: onVaccine),
-    PawCategory(icon: Icons.calculate_outlined, label: 'Kalkulator', tint: whiteTint, onTap: onCalculator),
-    PawCategory(icon: Icons.monitor_weight_outlined, label: 'Berat', tint: orangeTint, onTap: onWeight),
-    PawCategory(icon: Icons.storefront_outlined, label: 'Petshop', tint: whiteTint, onTap: onPetshop),
-    PawCategory(icon: Icons.receipt_long_outlined, label: 'Booking', tint: orangeTint, onTap: onBooking),
-  ];
+/// Baris 1: PawShop, PawClinic, PawGrooming, PawHotel
+/// Baris 2: Mandi, Vaksin, Berat, Booking
+class PawHomeCategories extends StatelessWidget {
+  final VoidCallback? onShop;
+  final VoidCallback? onClinic;
+  final VoidCallback? onGrooming;
+  final VoidCallback? onHotel;
+  final VoidCallback? onBath;
+  final VoidCallback? onVaccine;
+  final VoidCallback? onWeight;
+  final VoidCallback? onBooking;
+
+  const PawHomeCategories({
+    super.key,
+    this.onShop,
+    this.onClinic,
+    this.onGrooming,
+    this.onHotel,
+    this.onBath,
+    this.onVaccine,
+    this.onWeight,
+    this.onBooking,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final orangeTint = AppColors.primary.withValues(alpha: 0.22);
+    const whiteTint = Colors.white;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 0),
+      child: Column(
+        children: [
+          PawCategoryRow(items: [
+            PawCategory(icon: Icons.storefront_outlined, label: 'PawShop', tint: orangeTint, onTap: onShop),
+            PawCategory(icon: Icons.local_hospital_outlined, label: 'PawClinic', tint: whiteTint, onTap: onClinic),
+            PawCategory(icon: Icons.content_cut, label: 'PawGrooming', tint: orangeTint, onTap: onGrooming),
+            PawCategory(icon: Icons.hotel_outlined, label: 'PawHotel', tint: whiteTint, onTap: onHotel),
+          ]),
+          const SizedBox(height: 12),
+          PawCategoryRow(items: [
+            PawCategory(icon: Icons.bathtub_outlined, label: 'Mandi', tint: whiteTint, onTap: onBath),
+            PawCategory(icon: Icons.vaccines_outlined, label: 'Vaksin', tint: orangeTint, onTap: onVaccine),
+            PawCategory(icon: Icons.monitor_weight_outlined, label: 'Berat', tint: whiteTint, onTap: onWeight),
+            PawCategory(icon: Icons.receipt_long_outlined, label: 'Booking', tint: orangeTint, onTap: onBooking),
+          ]),
+        ],
+      ),
+    );
+  }
 }

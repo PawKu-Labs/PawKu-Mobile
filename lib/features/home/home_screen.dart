@@ -10,9 +10,10 @@ const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
 
+// Urutan tab: cari layanan dulu, lalu pantau jadwal booking.
 const int _kTabHome = 0;
-const int _kTabSchedule = 1;
-const int _kTabServices = 2;
+const int _kTabServices = 1;
+const int _kTabSchedule = 2;
 const int _kTabProfile = 3;
 
 class HomeScreen extends StatefulWidget {
@@ -32,6 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// supaya tidak berkedip.
   bool _homeStale = false;
 
+  // Urutan list ini HARUS sama dengan nilai konstanta _kTab* di atas.
   late final List<Widget> _tabs = [
     HomeTab(
       key: _homeKey,
@@ -39,8 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenMitraTab: () => _select(_kTabServices),
       onOpenScheduleTab: () => _select(_kTabSchedule),
     ),
-    const ScheduleTab(),
     const LayananTab(),
+    const ScheduleTab(),
     ProfileTab(onChanged: () => _homeStale = true),
   ];
 
@@ -134,10 +136,10 @@ class _FloatingNavBar extends StatelessWidget {
 
   static const _items = <_NavItemData>[
     _NavItemData(_kTabHome, Icons.home_outlined, Icons.home, 'Beranda'),
+    _NavItemData(
+        _kTabServices, Icons.storefront_outlined, Icons.storefront, 'Layanan'),
     _NavItemData(_kTabSchedule, Icons.calendar_today_outlined,
         Icons.calendar_today, 'Jadwal'),
-    _NavItemData(
-        _kTabServices, Icons.search_rounded, Icons.search_rounded, 'Layanan'),
     _NavItemData(_kTabProfile, Icons.person_outline, Icons.person, 'Profil'),
   ];
 

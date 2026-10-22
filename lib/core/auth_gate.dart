@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:pawku/core/supabase_client.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/auth/login_screen.dart';
 import 'package:pawku/features/auth/pet_setup_screen.dart';
 import 'package:pawku/features/home/home_screen.dart';
@@ -58,10 +59,7 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const _GateLoading();
     }
 
     if (_user == null) {
@@ -158,10 +156,7 @@ class _UserRouterState extends State<_UserRouter> {
         debugPrint('PROFILE STATE: ${snapshot.connectionState}');
 
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            backgroundColor: Colors.white,
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const _GateLoading();
         }
 
         if (snapshot.hasError) {
@@ -249,4 +244,20 @@ class _UserProfile {
     required this.isActive,
     required this.onboardingCompleted,
   });
+}
+
+/// Layar tunggu pengganti CircularProgressIndicator:
+/// latar putih + PawLoader (tiga jejak kaki memantul).
+class _GateLoading extends StatelessWidget {
+  const _GateLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: PawLoader(size: 28),
+      ),
+    );
+  }
 }
