@@ -59,29 +59,32 @@ class _AdminHomeTabState extends State<AdminHomeTab> {
                       children: [
                         Expanded(
                           child: _StatCard(
-                              label: 'Pemilik Kucing',
-                              value: '${s.totalOwners}',
-                              icon: Icons.pets_rounded,
-                              color: AppColors.primary,
-                              colorSoft: AppColors.primarySoft),
+                            label: 'Pemilik Kucing',
+                            value: '${s.totalOwners}',
+                            icon: Icons.pets_rounded,
+                            color: AppColors.primary,
+                            colorSoft: AppColors.primarySoft,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatCard(
-                              label: 'Mitra Petshop',
-                              value: '${s.totalMitra}',
-                              icon: Icons.storefront_rounded,
-                              color: AppColors.petshop,
-                              colorSoft: AppColors.petshopSoft),
+                            label: 'Mitra Petshop',
+                            value: '${s.totalMitra}',
+                            icon: Icons.storefront_rounded,
+                            color: AppColors.petshop,
+                            colorSoft: AppColors.petshopSoft,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatCard(
-                              label: 'Admin',
-                              value: '${s.totalAdmins}',
-                              icon: Icons.admin_panel_settings_rounded,
-                              color: AppColors.bathing,
-                              colorSoft: AppColors.bathingSoft),
+                            label: 'Admin',
+                            value: '${s.totalAdmins}',
+                            icon: Icons.admin_panel_settings_rounded,
+                            color: AppColors.bathing,
+                            colorSoft: AppColors.bathingSoft,
+                          ),
                         ),
                       ],
                     ),
@@ -93,29 +96,32 @@ class _AdminHomeTabState extends State<AdminHomeTab> {
                       children: [
                         Expanded(
                           child: _StatCard(
-                              label: 'Disetujui',
-                              value: '${s.petshopApproved}',
-                              icon: Icons.check_circle_rounded,
-                              color: AppColors.success,
-                              colorSoft: AppColors.weightAccentSoft),
+                            label: 'Disetujui',
+                            value: '${s.petshopApproved}',
+                            icon: Icons.check_circle_rounded,
+                            color: AppColors.success,
+                            colorSoft: AppColors.weightAccentSoft,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatCard(
-                              label: 'Menunggu',
-                              value: '${s.petshopPending}',
-                              icon: Icons.hourglass_top_rounded,
-                              color: AppColors.warning,
-                              colorSoft: AppColors.feedingSoft),
+                            label: 'Menunggu',
+                            value: '${s.petshopPending}',
+                            icon: Icons.hourglass_top_rounded,
+                            color: AppColors.warning,
+                            colorSoft: AppColors.feedingSoft,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatCard(
-                              label: 'Ditolak',
-                              value: '${s.petshopRejected}',
-                              icon: Icons.cancel_rounded,
-                              color: AppColors.danger,
-                              colorSoft: AppColors.vaccineSoft),
+                            label: 'Ditolak',
+                            value: '${s.petshopRejected}',
+                            icon: Icons.cancel_rounded,
+                            color: AppColors.danger,
+                            colorSoft: AppColors.vaccineSoft,
+                          ),
                         ),
                       ],
                     ),
@@ -127,20 +133,22 @@ class _AdminHomeTabState extends State<AdminHomeTab> {
                       children: [
                         Expanded(
                           child: _StatCard(
-                              label: 'Total Booking',
-                              value: '${s.totalBookings}',
-                              icon: Icons.receipt_long_rounded,
-                              color: AppColors.booking,
-                              colorSoft: AppColors.bookingSoft),
+                            label: 'Total Booking',
+                            value: '${s.totalBookings}',
+                            icon: Icons.receipt_long_rounded,
+                            color: AppColors.booking,
+                            colorSoft: AppColors.bookingSoft,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: _StatCard(
-                              label: 'Profil Kucing',
-                              value: '${s.totalCats}',
-                              icon: Icons.pets_rounded,
-                              color: AppColors.pregnancy,
-                              colorSoft: AppColors.pregnancySoft),
+                            label: 'Profil Kucing',
+                            value: '${s.totalCats}',
+                            icon: Icons.pets_rounded,
+                            color: AppColors.pregnancy,
+                            colorSoft: AppColors.pregnancySoft,
+                          ),
                         ),
                       ],
                     ),
@@ -163,9 +171,10 @@ class _AdminHomeTabState extends State<AdminHomeTab> {
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
-                                  Icons.notifications_active_rounded,
-                                  color: AppColors.warning,
-                                  size: 18),
+                                Icons.notifications_active_rounded,
+                                color: AppColors.warning,
+                                size: 18,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -226,8 +235,11 @@ class _HeaderBanner extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.dashboard_rounded,
-                color: Colors.white, size: 22),
+            child: const Icon(
+              Icons.dashboard_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -255,8 +267,7 @@ class _HeaderBanner extends StatelessWidget {
           ),
           if (pendingCount > 0)
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
@@ -293,9 +304,10 @@ class _SectionLabel extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Text(text,
-            style:
-                const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+        Text(
+          text,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+        ),
       ],
     );
   }
@@ -340,16 +352,24 @@ class _StatCard extends StatelessWidget {
             child: Icon(icon, color: color, size: 19),
           ),
           const SizedBox(height: 10),
-          Text(value,
-              style: TextStyle(
-                  fontSize: 19, fontWeight: FontWeight.bold, color: color)),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary),
-              textAlign: TextAlign.center),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );

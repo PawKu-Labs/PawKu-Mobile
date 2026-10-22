@@ -14,6 +14,8 @@ import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
+import 'package:pawku/features/home/widgets/article_section.dart';
+import 'package:pawku/features/home/widgets/article_detail_screen.dart';
 import 'package:pawku/mitra/create_mitra_wizard_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -340,6 +342,17 @@ class HomeTabState extends State<HomeTab> {
                   ),
                 ),
               ],
+
+              // Artikel. Pakai Navigator.push langsung (bukan _go) supaya
+              // Beranda tidak dimuat ulang tiap kembali dari halaman artikel.
+              const SizedBox(height: 24),
+              ArticleSection(
+                onTapArticle: (a) => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ArticleDetailScreen(article: a),
+                  ),
+                ),
+              ),
             ],
           ),
         );
