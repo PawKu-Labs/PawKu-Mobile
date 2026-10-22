@@ -3,7 +3,6 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/home/widgets/home_tab.dart';
 import 'package:pawku/features/home/widgets/layanan_tab.dart';
 import 'package:pawku/features/home/widgets/schedule_tab.dart';
-import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/profile_tab.dart';
 import 'package:pawku/features/notifications/notification_bell.dart';
 
@@ -11,18 +10,10 @@ const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
 
-// Tinggi tombol tengah yang menonjol ke atas dari bar.
-const double _kCenterBump = 36;
-const double _kCenterButtonSize = 60;
-
-const Color _kOrange = Color(0xFFFF8A3D);
-const Color _kOrangeDeep = Color(0xFFFF6B1A);
-
 const int _kTabHome = 0;
 const int _kTabSchedule = 1;
-const int _kTabServices = 2; // tengah: Layanan (pencarian)
-const int _kTabMitra = 3;
-const int _kTabProfile = 4;
+const int _kTabServices = 2;
+const int _kTabProfile = 3;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -36,20 +27,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _homeKey = GlobalKey<HomeTabState>();
 
-  /// True kalau data berubah dari tab lain (Mitra: daftar baru / status
-  /// berubah; Profil: username diganti). Beranda di-refresh sekali saat dibuka lagi, bukan setiap
-  /// pindah tab, supaya tidak berkedip.
+  /// True kalau data berubah dari tab lain (Profil: username diganti).
+  /// Beranda di-refresh sekali saat dibuka lagi, bukan setiap pindah tab,
+  /// supaya tidak berkedip.
   bool _homeStale = false;
 
   late final List<Widget> _tabs = [
     HomeTab(
       key: _homeKey,
-      onOpenMitraTab: () => _select(_kTabMitra),
+      // Tab Mitra sudah dihapus, jadi diarahkan ke Layanan.
+      onOpenMitraTab: () => _select(_kTabServices),
       onOpenScheduleTab: () => _select(_kTabSchedule),
     ),
     const ScheduleTab(),
-    const LayananTab(), // Layanan
-    MitraTab(onChanged: () => _homeStale = true),
+    const LayananTab(),
     ProfileTab(onChanged: () => _homeStale = true),
   ];
 
@@ -68,20 +59,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final bottomSafeInset = MediaQuery.of(context).padding.bottom;
     // Total ruang yang perlu disisakan di bawah konten tiap tab supaya
-    // gak ketutupan pil navigasi (termasuk tonjolan tombol tengah).
+    // gak ketutupan pil navigasi.
     final bottomClearance = _kNavBarHeight +
-        _kCenterBump +
         _kNavGapAboveSystemInset +
         _kContentClearance +
         bottomSafeInset;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
         toolbarHeight: 56,
-        // Beranda: AppBar oranye menyatu dengan header; tab lain: krem.
+        // Beranda: AppBar oranye menyatu dengan header; tab lain: putih.
         backgroundColor:
-            _currentIndex == _kTabHome ? AppColors.primary : AppColors.background,
+            _currentIndex == _kTabHome ? AppColors.primary : Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
@@ -142,129 +132,43 @@ class _FloatingNavBar extends StatelessWidget {
   final ValueChanged<int> onSelect;
   const _FloatingNavBar({required this.currentIndex, required this.onSelect});
 
-  static const _left = <_NavItemData>[
+  static const _items = <_NavItemData>[
     _NavItemData(_kTabHome, Icons.home_outlined, Icons.home, 'Beranda'),
     _NavItemData(_kTabSchedule, Icons.calendar_today_outlined,
         Icons.calendar_today, 'Jadwal'),
-  ];
-  static const _right = <_NavItemData>[
     _NavItemData(
-        _kTabMitra, Icons.storefront_outlined, Icons.storefront, 'Mitra'),
+        _kTabServices, Icons.search_rounded, Icons.search_rounded, 'Layanan'),
     _NavItemData(_kTabProfile, Icons.person_outline, Icons.person, 'Profil'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final servicesSelected = currentIndex == _kTabServices;
-
-    return SizedBox(
-      height: _kNavBarHeight + _kCenterBump,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.bottomCenter,
-        children: [
-          // Bar putih melayang
-          Container(
-            height: _kNavBarHeight,
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Material(
-                // Tanpa ini, ripple InkWell nempel ke Material milik Scaffold
-                // dan bocor keluar dari rounded corner nav bar.
-                type: MaterialType.transparency,
-                child: Row(
-                  children: [
-                    for (final item in _left) _buildItem(item),
-                    // Slot tengah: hanya label, tombolnya di atas (Positioned)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: () => onSelect(_kTabServices),
-                          // Struktur kolom sama persis dengan item lain
-                          // (ikon 21 + 4 + teks + 5 + indikator 3), jadi
-                          // label "Layanan" otomatis sejajar.
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(height: 21),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Layanan',
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.fade,
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: servicesSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: servicesSelected
-                                      ? _kOrangeDeep
-                                      : AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              const SizedBox(height: 3),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    for (final item in _right) _buildItem(item),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // Tombol tengah: bulat, timbul, oranye, ikon search
-          Positioned(
-            top: 0,
-            child: GestureDetector(
-              onTap: () => onSelect(_kTabServices),
-              child: AnimatedScale(
-                scale: servicesSelected ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutBack,
-                child: Container(
-                  width: _kCenterButtonSize,
-                  height: _kCenterButtonSize,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [_kOrange, _kOrangeDeep],
-                    ),
-                    border: Border.all(color: AppColors.surface, width: 4),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.18),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.search_rounded,
-                      color: Colors.white, size: 28),
-                ),
-              ),
-            ),
+    // Bar putih melayang
+    return Container(
+      height: _kNavBarHeight,
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Material(
+          // Tanpa ini, ripple InkWell nempel ke Material milik Scaffold
+          // dan bocor keluar dari rounded corner nav bar.
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              for (final item in _items) _buildItem(item),
+            ],
+          ),
+        ),
       ),
     );
   }
