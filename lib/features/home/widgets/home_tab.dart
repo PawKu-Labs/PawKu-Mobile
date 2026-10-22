@@ -21,12 +21,17 @@ import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/petshop_gate.dart';
 import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
+import 'package:pawku/features/home/widgets/home_category_carousel.dart';
+import 'package:pawku/features/home/widgets/promo_banner_carousel.dart';
 
 class HomeTab extends StatefulWidget {
   /// Dipanggil saat banner status Mitra diketuk -- HomeScreen memakainya
   /// untuk pindah ke tab Mitra. Kalau null, jatuh ke PetshopGate seperti dulu.
   final VoidCallback? onOpenMitraTab;
-  const HomeTab({super.key, this.onOpenMitraTab});
+
+  /// Dipanggil saat kategori Makan / Mandi diketuk -- pindah ke tab Jadwal.
+  final VoidCallback? onOpenScheduleTab;
+  const HomeTab({super.key, this.onOpenMitraTab, this.onOpenScheduleTab});
 
   @override
   State<HomeTab> createState() => HomeTabState();
@@ -146,6 +151,18 @@ class HomeTabState extends State<HomeTab> {
     ];
   }
 
+  /// Aksi kategori yang butuh kucing aktif; kalau belum ada, arahkan tambah kucing.
+  void _withCat(Cat? cat, Widget Function(Cat) screen) {
+    if (cat == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tambah kucing dulu ya 🐱')),
+      );
+      _go(const CatListScreen());
+      return;
+    }
+    _go(screen(cat));
+  }
+
   Color _statusColor(ObesityStatus s) {
     switch (s) {
       case ObesityStatus.normal:
@@ -159,13 +176,15 @@ class HomeTabState extends State<HomeTab> {
     }
   }
 
-  @override
+    @override
   Widget build(BuildContext context) {
     return FutureBuilder<_HomeData>(
       future: _dataFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
         }
         if (snapshot.hasError) {
           return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -175,177 +194,203 @@ class HomeTabState extends State<HomeTab> {
         final activeCat = hasCats ? data.cats[_activeCatIndex] : null;
 
         return RefreshIndicator(
+          color: AppColors.primary,
           onRefresh: () async => _loadData(),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            padding: EdgeInsets.zero,
             children: [
-              Text('Hai, ${data.username} 👋',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text('Yuk rawat paw-mu hari ini',
-                  style: Theme.of(context).textTheme.bodyMedium),
-              ..._buildMitraNotices(data.mitras),
-              const SizedBox(height: 18),
-
-              if (!hasCats)
-                _EmptyCatsCard(
-                  onAddCat: () => _go(const CatListScreen()),
-                )
-              else
-                _CatCarousel(
-                  cats: data.cats,
-                  activeIndex: _activeCatIndex,
-                  obesity: data.obesity,
-                  statusColor: _statusColor,
-                  onPageChanged: (i) {
-                    setState(() => _activeCatIndex = i);
-                    _loadData();
-                  },
-                  onTapCat: (cat) => _go(HealthDetailScreen(cat: cat)),
+              PawHeroHeader(
+                greeting: 'Hai, ${data.username} 👋',
+                subtitle: 'Yuk rawat paw-mu hari ini',
+              ),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: PawCategoryCarousel(
+                  items: defaultPawCategories(
+                    onFeeding: widget.onOpenScheduleTab,
+                    onBath: widget.onOpenScheduleTab,
+                    onVaccine: () =>
+                        _withCat(activeCat, (c) => VaccineScreen(cat: c)),
+                    onCalculator: () =>
+                        _withCat(activeCat, (c) => HealthDetailScreen(cat: c)),
+                    onWeight: () =>
+                        _withCat(activeCat, (c) => WeightScreen(cat: c)),
+                    onPetshop: () => _go(const PetshopListScreen()),
+                    onBooking: () => _go(const BookingHistoryScreen()),
+                  ),
                 ),
-
-              // Ajakan jadi Mitra, tepat di atas "Hari ini": kartu penuh
-              // untuk yang belum punya Mitra, versi ringkas ("Punya usaha
-              // lain?") untuk yang sudah punya.
-              const SizedBox(height: 20),
-              if (data.mitras.isEmpty)
-                MitraPromoCard(onTap: () => _go(const PetshopGate()))
-              else
-                _MitraPromoStrip(
-                  onTap: () => _registerAnotherMitra(data.mitras),
-                ),
-
-              if (hasCats) ...[
-                const SizedBox(height: 24),
-                Text('Hari ini',
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 10),
-                Row(
+              ),
+              const PromoBannerCarousel(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: _QuickActionCard(
-                        icon: Icons.monitor_weight_outlined,
-                        title: 'Update Berat',
-                        subtitle: data.latestWeight != null
-                            ? 'Terakhir ${data.latestWeight!.weightKg} kg'
-                            : 'Belum ada catatan',
-                        color: AppColors.weightAccent,
-                        colorSoft: AppColors.weightAccentSoft,
-                        onTap: () => _go(WeightScreen(cat: activeCat!)),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _QuickActionCard(
-                        icon: Icons.vaccines_outlined,
-                        title: 'Vaksin',
-                        subtitle: data.upcomingVaccine?.daysUntilDue != null
-                            ? '${data.upcomingVaccine!.daysUntilDue} hari lagi'
-                            : 'Belum ada jadwal',
-                        color: AppColors.vaccine,
-                        colorSoft: AppColors.vaccineSoft,
-                        onTap: () => _go(VaccineScreen(cat: activeCat!)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
+                    ..._buildMitraNotices(data.mitras),
+                    const SizedBox(height: 18),
 
-                Text('Kesehatan ${activeCat!.name}',
-                    style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 10),
-                Card(
-                  child: Column(
-                    children: [
-                      _HealthRow(
-                        icon: Icons.monitor_weight_outlined,
-                        color: AppColors.weightAccent,
-                        label: 'Berat badan',
-                        value: data.latestWeight != null
-                            ? '${data.latestWeight!.weightKg} kg'
-                            : 'Belum ada',
+                    if (!hasCats)
+                      _EmptyCatsCard(
+                        onAddCat: () => _go(const CatListScreen()),
+                      )
+                    else
+                      _CatCarousel(
+                        cats: data.cats,
+                        activeIndex: _activeCatIndex,
+                        obesity: data.obesity,
+                        statusColor: _statusColor,
+                        onPageChanged: (i) {
+                          setState(() => _activeCatIndex = i);
+                          _loadData();
+                        },
+                        onTapCat: (cat) => _go(HealthDetailScreen(cat: cat)),
                       ),
-                      const Divider(height: 1),
-                      _HealthRow(
-                        icon: Icons.favorite_border,
-                        color: AppColors.vaccine,
-                        label: 'Status kesehatan',
-                        value: data.obesity?.label ?? 'Belum ada',
-                        valueColor: data.obesity != null
-                            ? _statusColor(data.obesity!.status)
-                            : null,
+
+                    // Ajakan jadi Mitra, tepat di atas "Hari ini".
+                    const SizedBox(height: 20),
+                    if (data.mitras.isEmpty)
+                      MitraPromoCard(onTap: () => _go(const PetshopGate()))
+                    else
+                      _MitraPromoStrip(
+                        onTap: () => _registerAnotherMitra(data.mitras),
                       ),
-                      const Divider(height: 1),
-                      _HealthRow(
-                        icon: Icons.edit_calendar_outlined,
-                        color: AppColors.bathing,
-                        label: 'Vaksin berikutnya',
-                        value: data.upcomingVaccine?.nextDueDate != null
-                            ? '${data.upcomingVaccine!.nextDueDate!.day}/${data.upcomingVaccine!.nextDueDate!.month}/${data.upcomingVaccine!.nextDueDate!.year}'
-                            : 'Belum ada',
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () =>
-                                _go(HealthDetailScreen(cat: activeCat)),
-                            child: const Text('Lihat detail kesehatan'),
+
+                    if (hasCats) ...[
+                      const SizedBox(height: 24),
+                      Text('Hari ini',
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickActionCard(
+                              icon: Icons.monitor_weight_outlined,
+                              title: 'Update Berat',
+                              subtitle: data.latestWeight != null
+                                  ? 'Terakhir ${data.latestWeight!.weightKg} kg'
+                                  : 'Belum ada catatan',
+                              color: AppColors.info,
+                              colorSoft: AppColors.infoSoft,
+                              onTap: () => _go(WeightScreen(cat: activeCat!)),
+                            ),
                           ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _QuickActionCard(
+                              icon: Icons.vaccines_outlined,
+                              title: 'Vaksin',
+                              subtitle: data.upcomingVaccine?.daysUntilDue !=
+                                      null
+                                  ? '${data.upcomingVaccine!.daysUntilDue} hari lagi'
+                                  : 'Belum ada jadwal',
+                              color: AppColors.success,
+                              colorSoft: AppColors.successSoft,
+                              onTap: () => _go(VaccineScreen(cat: activeCat!)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+
+                      Text('Kesehatan ${activeCat!.name}',
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      const SizedBox(height: 10),
+                      Card(
+                        child: Column(
+                          children: [
+                            _HealthRow(
+                              icon: Icons.monitor_weight_outlined,
+                              color: AppColors.info,
+                              label: 'Berat badan',
+                              value: data.latestWeight != null
+                                  ? '${data.latestWeight!.weightKg} kg'
+                                  : 'Belum ada',
+                            ),
+                            const Divider(height: 1),
+                            _HealthRow(
+                              icon: Icons.favorite_border,
+                              color: AppColors.primary,
+                              label: 'Status kesehatan',
+                              value: data.obesity?.label ?? 'Belum ada',
+                              valueColor: data.obesity != null
+                                  ? _statusColor(data.obesity!.status)
+                                  : null,
+                            ),
+                            const Divider(height: 1),
+                            _HealthRow(
+                              icon: Icons.edit_calendar_outlined,
+                              color: AppColors.success,
+                              label: 'Vaksin berikutnya',
+                              value: data.upcomingVaccine?.nextDueDate != null
+                                  ? '${data.upcomingVaccine!.nextDueDate!.day}/${data.upcomingVaccine!.nextDueDate!.month}/${data.upcomingVaccine!.nextDueDate!.year}'
+                                  : 'Belum ada',
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton(
+                                  onPressed: () =>
+                                      _go(HealthDetailScreen(cat: activeCat)),
+                                  child: const Text('Lihat detail kesehatan'),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                ),
-              ],
 
-              const SizedBox(height: 24),
-              Text('Aktivitas Terakhir',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              if (data.lastBooking == null)
-                _EmptyStateTile(
-                  text: 'Belum ada aktivitas booking',
-                  actionLabel: 'Cari Petshop',
-                  onAction: () => _go(const PetshopListScreen()),
-                )
-              else
-                _LastBookingCard(
-                  booking: data.lastBooking!,
-                  onTap: () => _go(const BookingHistoryScreen()),
-                ),
-
-              const SizedBox(height: 24),
-              Text('Pet center terdekat',
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              if (data.petshops.isEmpty)
-                const _EmptyStateTile(
-                  text: 'Belum ada petshop terdaftar.\n'
-                      'Petshop baru perlu disetujui admin dulu.',
-                )
-              else ...[
-                ...data.petshops.take(2).map(
-                      (shop) => _PetshopMiniCard(
-                        petshop: shop,
-                        // Langsung ke halaman detail toko, bukan ke daftar.
-                        onTap: () => _go(PetshopDetailScreen(petshop: shop)),
+                    const SizedBox(height: 24),
+                    Text('Aktivitas Terakhir',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 10),
+                    if (data.lastBooking == null)
+                      _EmptyStateTile(
+                        text: 'Belum ada aktivitas booking',
+                        actionLabel: 'Cari Petshop',
+                        onAction: () => _go(const PetshopListScreen()),
+                      )
+                    else
+                      _LastBookingCard(
+                        booking: data.lastBooking!,
+                        onTap: () => _go(const BookingHistoryScreen()),
                       ),
-                    ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => _go(const PetshopListScreen()),
-                    child: const Text('Temukan petshop lainnya'),
-                  ),
+
+                    const SizedBox(height: 24),
+                    Text('Pet center terdekat',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 10),
+                    if (data.petshops.isEmpty)
+                      const _EmptyStateTile(
+                        text: 'Belum ada petshop terdaftar.\n'
+                            'Petshop baru perlu disetujui admin dulu.',
+                      )
+                    else ...[
+                      ...data.petshops.take(2).map(
+                            (shop) => _PetshopMiniCard(
+                              petshop: shop,
+                              onTap: () =>
+                                  _go(PetshopDetailScreen(petshop: shop)),
+                            ),
+                          ),
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: () => _go(const PetshopListScreen()),
+                          child: const Text('Temukan petshop lainnya'),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
 
               // Artikel. Pakai Navigator.push langsung (bukan _go) supaya
               // Beranda tidak dimuat ulang tiap kembali dari halaman artikel.
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               ArticleSection(
                 onTapArticle: (a) => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -353,6 +398,7 @@ class HomeTabState extends State<HomeTab> {
                   ),
                 ),
               ),
+              const SizedBox(height: 24),
             ],
           ),
         );
@@ -398,7 +444,7 @@ class _MitraNoticeBanner extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: rejected ? AppColors.dangerSoft : AppColors.warningSoft,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
@@ -436,7 +482,10 @@ class _MitraNoticeBanner extends StatelessWidget {
                             ? 'Pengajuan Mitra ditolak'
                             : 'Pengajuan Mitra sedang diproses',
                         style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 13.5),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -472,14 +521,17 @@ class _LastBookingCard extends StatelessWidget {
   final VoidCallback onTap;
   const _LastBookingCard({required this.booking, required this.onTap});
 
+  /// Sama dengan warna status di dashboard mitra.
   Color _statusColor(String status) {
     switch (status) {
       case 'menunggu':
-        return AppColors.warning;
+        return AppColors.statusPending;
+      case 'dikonfirmasi':
+        return AppColors.statusConfirmed;
       case 'dilayani':
-        return AppColors.primary;
+        return AppColors.statusInService;
       case 'selesai':
-        return AppColors.success;
+        return AppColors.statusDone;
       default:
         return AppColors.danger;
     }
@@ -497,9 +549,9 @@ class _LastBookingCard extends StatelessWidget {
             children: [
               const CircleAvatar(
                 radius: 20,
-                backgroundColor: AppColors.bookingSoft,
+                backgroundColor: AppColors.primarySoft,
                 child: Icon(Icons.receipt_long_outlined,
-                    size: 18, color: AppColors.booking),
+                    size: 18, color: AppColors.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -508,7 +560,10 @@ class _LastBookingCard extends StatelessWidget {
                   children: [
                     Text(booking.serviceName ?? 'Layanan',
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14)),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: AppColors.textPrimary,
+                        )),
                     Text(
                       '${booking.petshopName ?? 'Petshop'} • ${booking.catName ?? 'Kucing'}',
                       style: Theme.of(context).textTheme.bodyMedium,
@@ -586,13 +641,16 @@ class _PetshopMiniCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 14.5)),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14.5,
+                          color: AppColors.textPrimary,
+                        )),
                     const SizedBox(height: 3),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: info.color.withValues(alpha: 0.12),
+                        color: info.soft,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -638,10 +696,9 @@ class _PetshopMiniCard extends StatelessWidget {
       );
 }
 
-// Kartu identitas kucing di Home — sebelumnya cuma Card polos
-// (foto kecil + nama + breed), sekarang: ring warna, simbol
-// jantan/betina di sebelah nama, pill breed+umur, dan (khusus
-// kucing yang lagi aktif dilihat) pill status kesehatan.
+// Kartu identitas kucing di Home: ring warna, simbol jantan/betina di
+// sebelah nama, pill breed+umur, dan (khusus kucing yang lagi aktif dilihat)
+// pill status kesehatan.
 class _CatCarousel extends StatefulWidget {
   final List<Cat> cats;
   final int activeIndex;
@@ -667,13 +724,13 @@ class _CatCarouselState extends State<_CatCarousel> {
   late final PageController _controller =
       PageController(initialPage: widget.activeIndex);
 
+  /// Warna identitas tiap kucing: sama dengan daftar "Kucing Saya".
   static const _accentColors = [
-    AppColors.weightAccent,
-    AppColors.vaccine,
-    AppColors.bathing,
-    AppColors.petshop,
-    AppColors.pregnancy,
-    AppColors.booking,
+    AppColors.primary,
+    AppColors.info,
+    AppColors.success,
+    AppColors.warning,
+    AppColors.mitraHotel,
   ];
 
   @override
@@ -749,8 +806,10 @@ class _CatCarouselState extends State<_CatCarousel> {
                                     child: Text(
                                       cat.name,
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                        color: AppColors.textPrimary,
+                                      ),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -759,8 +818,8 @@ class _CatCarouselState extends State<_CatCarousel> {
                                     isFemale ? Icons.female : Icons.male,
                                     size: 16,
                                     color: isFemale
-                                        ? const Color(0xFFE64980)
-                                        : const Color(0xFF4C6EF5),
+                                        ? AppColors.primary
+                                        : AppColors.info,
                                   ),
                                 ],
                               ),
@@ -855,7 +914,7 @@ class _EmptyCatsCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.brown.withValues(alpha: 0.06),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -931,7 +990,10 @@ class _QuickActionCard extends StatelessWidget {
               const SizedBox(height: 10),
               Text(title,
                   style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 14)),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppColors.textPrimary,
+                  )),
               const SizedBox(height: 2),
               Text(subtitle,
                   style: Theme.of(context).textTheme.bodyMedium,
@@ -965,7 +1027,8 @@ class _HealthRow extends StatelessWidget {
     return ListTile(
       dense: true,
       leading: Icon(icon, color: color, size: 20),
-      title: Text(label, style: const TextStyle(fontSize: 14)),
+      title: Text(label,
+          style: const TextStyle(fontSize: 14, color: AppColors.textPrimary)),
       trailing: Text(
         value,
         style: TextStyle(
@@ -1022,10 +1085,10 @@ class _MitraPromoStrip extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, const Color(0xFF9775FA)],
+          colors: [AppColors.primary, AppColors.brown],
         ),
         boxShadow: [
           BoxShadow(

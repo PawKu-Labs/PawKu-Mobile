@@ -123,6 +123,99 @@ class MitraService {
     await supabase.from('mitras').update(fields).eq('id', id);
   }
 
+  /// Ajukan ulang Mitra yang DITOLAK: perbarui data dan jam operasional,
+  /// lalu status kembali 'pending'. Trigger database yang mencatat waktu
+  /// pengajuan ulang dan hanya mengizinkan catatan untuk Admin diisi di
+  /// momen ini. Jam disimpan dulu; status paling akhir, supaya kalau ada
+  /// langkah yang gagal, Mitra tetap berstatus ditolak dan bisa dicoba lagi.
+  Future<void> resubmitMitra({
+    required String mitraId,
+    required String mitraType,
+    required String name,
+    String? description,
+    String? rulesText,
+    String? logoUrl,
+    required List<String> galleryPhotoUrls,
+    required String address,
+    required double latitude,
+    required double longitude,
+    required List<OperatingHour> hours,
+    String? ownerNote,
+  }) async {
+    await upsertOperatingHours(mitraId, hours);
+    final note = ownerNote?.trim();
+    final res = await supabase
+        .from('mitras')
+        .update({
+          'mitra_type': mitraType,
+          'name': name,
+          'description': description,
+          'rules_text': rulesText,
+          'logo_url': logoUrl,
+          'gallery_photo_urls': galleryPhotoUrls,
+          'address': address,
+          'latitude': latitude,
+          'longitude': longitude,
+          'status': 'pending',
+          'owner_note': (note == null || note.isEmpty) ? null : note,
+        })
+        .eq('id', mitraId)
+        .select();
+    if ((res as List).isEmpty) {
+      throw Exception('Pengajuan ulang tidak tersimpan (0 baris berubah).');
+    }
+  }
+
+  /// Hapus pendaftaran Mitra beserta jam operasionalnya. Database menolak
+  /// (kode 23503) kalau Mitra masih punya riwayat booking.
+  Future<void> deleteMitra(String mitraId) async {
+    final res =
+        await supabase.from('mitras').delete().eq('id', mitraId).select();
+    if ((res as List).isEmpty) {
+      throw Exception('Pendaftaran tidak terhapus (0 baris berubah).');
+    }
+  }
+
+  /// Simpan logo dan daftar foto usaha (urutan = urutan di layar; foto
+  /// pertama jadi foto utama). Maksimal 10 foto, dijaga juga oleh constraint
+  /// database mitras_gallery_max_10.
+  Future<void> updateMitraPhotos(
+    String mitraId, {
+    required String? logoUrl,
+    required List<String> galleryPhotoUrls,
+  }) async {
+    final res = await supabase
+        .from('mitras')
+        .update({
+          'logo_url': logoUrl,
+          'gallery_photo_urls': galleryPhotoUrls,
+        })
+        .eq('id', mitraId)
+        .select();
+    if ((res as List).isEmpty) {
+      throw Exception('Foto tidak tersimpan (0 baris berubah).');
+    }
+  }
+
+  /// Hapus file foto dari penyimpanan berdasarkan URL publiknya. Hanya file
+  /// di folder milik akun ini yang disentuh, dan kegagalan diabaikan (file
+  /// yatim tidak berbahaya, jangan sampai mengganggu proses simpan).
+  Future<void> removeStoredPhotos(List<String> urls) async {
+    final uid = await _uid;
+    if (uid == null || urls.isEmpty) return;
+    final paths = <String>[];
+    for (final u in urls) {
+      if (!u.contains('/petshop-photos/')) continue;
+      final raw = u.split('/petshop-photos/').last.split('?').first;
+      final path = Uri.decodeComponent(raw);
+      if (path.startsWith('$uid/')) paths.add(path);
+    }
+    if (paths.isEmpty) return;
+    try {
+      await supabase.storage.from('petshop-photos').remove(paths);
+    } catch (_) {}
+  }
+
   // ---------- LAYANAN (FR-23) ----------
   // Semua layanan sekarang di tabel mitra_services (kolom mitra_id).
   Future<List<PetshopService>> getMyServices(String mitraId) async {
@@ -142,6 +235,11 @@ class MitraService {
     required double price,
     int? durationMinutes,
     int? capacity,
+    int? catsPerRoom,
+    String? roomClass,
+    List<String> facilities = const [],
+    String? checkinTime, // "HH:mm:ss"
+    String? checkoutTime, // "HH:mm:ss"
   }) async {
     await supabase.from('mitra_services').insert({
       'mitra_id': petshopId,
@@ -149,7 +247,52 @@ class MitraService {
       'price': price,
       'duration_minutes': durationMinutes,
       'capacity': capacity,
+      'cats_per_room': catsPerRoom,
+      'room_class': roomClass,
+      'facilities': facilities,
+      if (checkinTime != null) 'checkin_time': checkinTime,
+      if (checkoutTime != null) 'checkout_time': checkoutTime,
     });
+  }
+
+  /// Ubah layanan. Kolom khusus hotel hanya ditulis kalau [isHotel] true
+  /// (roomClass null = kelas kamar dikosongkan).
+  Future<void> updateService({
+    required String id,
+    required String name,
+    required double price,
+    int? durationMinutes,
+    bool isHotel = false,
+    int? capacity,
+    int? catsPerRoom,
+    String? roomClass,
+    List<String>? facilities,
+    String? checkinTime,
+    String? checkoutTime,
+  }) async {
+    final fields = <String, dynamic>{
+      'name': name,
+      'price': price,
+      'duration_minutes': durationMinutes,
+    };
+    if (isHotel) {
+      fields.addAll({
+        'capacity': capacity,
+        'cats_per_room': catsPerRoom,
+        'room_class': roomClass,
+        'facilities': facilities ?? <String>[],
+        if (checkinTime != null) 'checkin_time': checkinTime,
+        if (checkoutTime != null) 'checkout_time': checkoutTime,
+      });
+    }
+    final res = await supabase
+        .from('mitra_services')
+        .update(fields)
+        .eq('id', id)
+        .select();
+    if ((res as List).isEmpty) {
+      throw Exception('Perubahan tidak tersimpan (0 baris berubah).');
+    }
   }
 
   Future<void> toggleService(String id, bool isActive) async {
@@ -295,9 +438,11 @@ class MitraService {
   /// berubah. Kalau RLS memblokir UPDATE, Supabase tidak melempar error,
   /// cuma 0 baris berubah -- makanya dilempar error manual di sini.
   ///
-  /// Urutan: coba HAPUS PERMANEN dulu. Kalau ditolak foreign key
-  /// (kode 23503, artinya masih ada riwayat booking yang menunjuk ke
-  /// slot ini), baru jatuh ke soft delete supaya riwayat tetap utuh.
+  /// Urutan: coba HAPUS PERMANEN dulu. Booking yang sudah selesai atau
+  /// dibatalkan tidak menghalangi, karena tanggal dan jam jadwal sudah
+  /// tersimpan di booking itu sendiri. Kalau database menolak karena masih
+  /// ada booking AKTIF di jadwal ini, baru jatuh ke soft delete supaya
+  /// booking tersebut tidak kehilangan jadwalnya.
   Future<void> deleteSlot(String id) async {
     try {
       final deleted = await supabase
@@ -307,8 +452,11 @@ class MitraService {
           .select();
       if ((deleted as List).isNotEmpty) return; // terhapus permanen
     } on PostgrestException catch (e) {
-      if (e.code != '23503') rethrow;
-      // 23503 = foreign key violation -> lanjut ke soft delete
+      // 23503 = foreign key lama; P0001 = penjaga di database ("masih punya
+      // booking yang belum selesai"). Keduanya -> lanjut ke soft delete.
+      final stillInUse = e.code == '23503' ||
+          (e.code == 'P0001' && e.message.contains('booking'));
+      if (!stillInUse) rethrow;
     }
 
     final res = await supabase

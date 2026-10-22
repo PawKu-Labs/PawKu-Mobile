@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pawku/core/theme.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 
 /// Kartu ajakan jadi Mitra untuk Beranda. Tidak ada pilihan di sini:
@@ -7,11 +8,6 @@ import 'package:pawku/mitra/models/mitra_type.dart';
 class MitraPromoCard extends StatelessWidget {
   final VoidCallback onTap;
   const MitraPromoCard({super.key, required this.onTap});
-
-  static const _orange = Color(0xFFEB7B2F);
-  static const _brown = Color(0xFF632F21);
-  static const _cream = Color(0xFFFEF4E8);
-  static const _pink = Color(0xFFF58FA3);
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +33,7 @@ class MitraPromoCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_orange, _brown],
+          colors: [AppColors.primary, AppColors.brown],
         ),
       ),
       child: ClipRRect(
@@ -63,7 +59,7 @@ class MitraPromoCard extends StatelessWidget {
                 child: Icon(
                   Icons.pets_rounded,
                   size: 110,
-                  color: _pink.withValues(alpha: 0.25),
+                  color: Colors.white.withValues(alpha: 0.18),
                 ),
               ),
             ),
@@ -138,7 +134,7 @@ class MitraPromoCard extends StatelessWidget {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
-                        foregroundColor: _brown,
+                        foregroundColor: AppColors.brown,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),

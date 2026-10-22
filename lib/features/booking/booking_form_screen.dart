@@ -5,8 +5,11 @@ import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 
-/// FR-18, FR-19, FR-20: pilih jadwal, tambah catatan, dapat nomor antrian
+/// FR-18, FR-19, FR-20: pilih kucing (boleh lebih dari satu), pilih jadwal,
+/// tambah catatan, dapat nomor antrian. Tiap kucing mendapat booking dan
+/// nomor antrian sendiri, dibuat sekaligus dalam satu transaksi.
 class BookingFormScreen extends StatefulWidget {
   final Petshop petshop;
   final PetshopService service;
@@ -22,12 +25,15 @@ class BookingFormScreen extends StatefulWidget {
 }
 
 class _BookingFormScreenState extends State<BookingFormScreen> {
+  static const _maxCats = 5;
+
   final _bookingService = BookingService();
   final _catService = CatService();
   final _notesController = TextEditingController();
 
   late Future<_FormData> _future;
-  Cat? _selectedCat;
+  List<Cat> _cats = const [];
+  final Set<String> _selectedCatIds = {};
   ServiceSlot? _selectedSlot;
   bool _isSubmitting = false;
 
@@ -51,11 +57,22 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   Future<_FormData> _fetch() async {
     final cats = await _catService.getMyCats();
     final slots = await _bookingService.getAvailableSlots(widget.service.id);
-    if (cats.isNotEmpty) _selectedCat ??= cats.first;
+    _cats = cats;
+    // Kucing pertama dipilih otomatis (sama seperti sebelumnya).
+    if (cats.isNotEmpty && _selectedCatIds.isEmpty && cats.first.id != null) {
+      _selectedCatIds.add(cats.first.id!);
+    }
     return _FormData(cats: cats, slots: slots);
   }
 
   String _dateLabel(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  int get _catCount => _selectedCatIds.length;
+
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   /// Pesan error yang ramah: untuk error dari database (mis. kuota penuh,
   /// jadwal ditutup) tampilkan pesannya saja, bukan teks mentah
@@ -65,32 +82,54 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     return e.toString().replaceFirst('Exception: ', '');
   }
 
+  void _toggleCat(Cat c) {
+    final id = c.id;
+    if (id == null) return;
+
+    if (_selectedCatIds.contains(id)) {
+      setState(() => _selectedCatIds.remove(id));
+      return;
+    }
+    if (_selectedCatIds.length >= _maxCats) {
+      _snack('Maksimal $_maxCats kucing per pesanan.');
+      return;
+    }
+    final slot = _selectedSlot;
+    if (slot != null && _selectedCatIds.length >= slot.remaining) {
+      _snack('Jadwal ini tinggal ${slot.remaining} tempat.');
+      return;
+    }
+    setState(() => _selectedCatIds.add(id));
+  }
+
   Future<void> _submit() async {
-    if (_selectedCat == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih kucing dulu ya')),
-      );
+    if (_catCount == 0) {
+      _snack('Pilih kucing dulu ya');
       return;
     }
     if (_selectedSlot == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih jadwal dulu ya')),
-      );
+      _snack('Pilih jadwal dulu ya');
       return;
     }
 
     final slot = _selectedSlot!;
+    // Urutan kucing mengikuti urutan di layar.
+    final ids = _cats
+        .where((c) => c.id != null && _selectedCatIds.contains(c.id))
+        .map((c) => c.id!)
+        .toList();
+
     setState(() => _isSubmitting = true);
     try {
-      final booking = await _bookingService.createBooking(
+      final tickets = await _bookingService.createBookings(
+        catIds: ids,
         slotId: slot.id,
-        catId: _selectedCat!.id!,
         notes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
       );
       if (!mounted) return;
-      await _showSuccessDialog(booking.queueNumber, slot);
+      await _showSuccessDialog(tickets, slot);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -111,7 +150,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     }
   }
 
-  Future<void> _showSuccessDialog(int? queueNumber, ServiceSlot slot) async {
+  Future<void> _showSuccessDialog(
+      List<BookingTicket> tickets, ServiceSlot slot) async {
+    final multi = tickets.length > 1;
+    final single = tickets.isNotEmpty ? tickets.first : null;
+
     await showDialog(
       context: context,
       barrierDismissible: false,
@@ -173,14 +216,17 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Pesananmu sudah tercatat. Tunjukkan nomor antrian ini saat tiba.',
+                multi
+                    ? 'Pesananmu sudah tercatat. Tunjukkan nomor antrian '
+                        'masing-masing kucing saat tiba.'
+                    : 'Pesananmu sudah tercatat. Tunjukkan nomor antrian ini saat tiba.',
                 textAlign: TextAlign.center,
                 style: Theme.of(ctx).textTheme.bodyMedium,
               ),
               const SizedBox(height: 18),
 
-              // Nomor antrian
-              if (queueNumber != null) ...[
+              // Satu kucing: nomor antrian besar seperti biasa.
+              if (!multi && single?.queueNumber != null) ...[
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: BoxDecoration(
@@ -203,7 +249,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '#$queueNumber',
+                        '#${single!.queueNumber}',
                         style: const TextStyle(
                           fontSize: 46,
                           height: 1.1,
@@ -211,6 +257,76 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                           color: AppColors.success,
                         ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+
+              // Beberapa kucing: daftar nama kucing + nomor antriannya.
+              if (multi) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.success.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'NOMOR ANTRIAN TIAP KUCING',
+                        style: TextStyle(
+                          fontSize: 11,
+                          letterSpacing: 1.0,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final t in tickets)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.pets_rounded,
+                                  size: 16, color: AppColors.success),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  t.catName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppColors.success,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  t.queueNumber != null
+                                      ? 'Antrian #${t.queueNumber}'
+                                      : 'Antrian -',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -364,6 +480,8 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
             grouped.putIfAbsent(key, () => []).add(s);
           }
 
+          final total = widget.service.price * _catCount;
+
           return ListView(
             padding: EdgeInsets.fromLTRB(
               20,
@@ -466,7 +584,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
-                            widget.service.priceLabel,
+                            '${widget.service.priceLabel} / kucing',
                             style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -481,13 +599,45 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
               ),
               const SizedBox(height: 24),
 
-              _SectionTitle(
-                  icon: Icons.pets_rounded, label: 'Pilih Kucing'),
+              // ---- Pilih kucing (boleh lebih dari satu) ----
+              _SectionTitle(icon: Icons.pets_rounded, label: 'Pilih Kucing'),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Boleh pilih lebih dari satu. Tiap kucing mendapat nomor '
+                      'antrian sendiri.',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(fontSize: 12),
+                    ),
+                  ),
+                  if (_catCount > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text('$_catCount dipilih',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary)),
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 10),
               ...data.cats.map((c) {
-                final selected = _selectedCat?.id == c.id;
+                final selected = _selectedCatIds.contains(c.id);
                 return GestureDetector(
-                  onTap: () => setState(() => _selectedCat = c),
+                  onTap: () => _toggleCat(c),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     margin: const EdgeInsets.only(bottom: 10),
@@ -639,10 +789,19 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                         runSpacing: 8,
                         children: entry.value.map((slot) {
                           final selected = _selectedSlot?.id == slot.id;
-                          final disabled = slot.isFull;
+                          // Tidak cukup untuk jumlah kucing yang dipilih.
+                          final tooFew =
+                              !slot.isFull && slot.remaining < _catCount;
+                          final disabled = slot.isFull || tooFew;
                           return GestureDetector(
                             onTap: disabled
-                                ? null
+                                ? () {
+                                    if (tooFew) {
+                                      _snack(
+                                          'Jadwal ini tinggal ${slot.remaining} tempat, '
+                                          'kamu memilih $_catCount kucing.');
+                                    }
+                                  }
                                 : () => setState(() => _selectedSlot = slot),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 150),
@@ -691,9 +850,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                                   Text(
                                     slot.isFull
                                         ? 'Penuh'
-                                        : slot.isRunning
-                                            ? 'Sedang buka • sisa ${slot.remaining}'
-                                            : 'sisa ${slot.remaining}',
+                                        : tooFew
+                                            ? 'sisa ${slot.remaining} • kurang'
+                                            : slot.isRunning
+                                                ? 'Sedang buka • sisa ${slot.remaining}'
+                                                : 'sisa ${slot.remaining}',
                                     style: TextStyle(
                                       fontSize: 9.5,
                                       color: disabled
@@ -736,7 +897,65 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 18),
+
+              // ---- Ringkasan harga ----
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.dotInactive),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _catCount > 0
+                                ? '${widget.service.priceLabel} × $_catCount kucing'
+                                : '${widget.service.priceLabel} / kucing',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                        Text(
+                          _catCount > 0 ? formatRupiah(total) : '-',
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Perkiraan total',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800, fontSize: 15)),
+                        Text(
+                          _catCount > 0 ? formatRupiah(total) : '-',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                              color: AppColors.primary),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Pembayaran dilakukan langsung ke petshop.',
+                        style: TextStyle(
+                            fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
 
               SizedBox(
                 width: double.infinity,
@@ -746,7 +965,10 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16)),
                   ),
-                  onPressed: (_isSubmitting || data.slots.isEmpty)
+                  onPressed: (_isSubmitting ||
+                          data.slots.isEmpty ||
+                          _catCount == 0 ||
+                          _selectedSlot == null)
                       ? null
                       : _submit,
                   icon: _isSubmitting
@@ -757,8 +979,11 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                               strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.check_circle_outline, size: 20),
-                  label: Text(
-                      _isSubmitting ? 'Memproses...' : 'Konfirmasi Booking'),
+                  label: Text(_isSubmitting
+                      ? 'Memproses...'
+                      : _catCount > 1
+                          ? 'Konfirmasi Booking ($_catCount kucing)'
+                          : 'Konfirmasi Booking'),
                 ),
               ),
               const SizedBox(height: 20),
@@ -781,7 +1006,9 @@ class _SectionTitle extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: AppColors.primary),
         const SizedBox(width: 6),
-        Text(label, style: Theme.of(context).textTheme.headlineSmall),
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.headlineSmall),
+        ),
       ],
     );
   }

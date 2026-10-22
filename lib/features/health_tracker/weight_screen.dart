@@ -19,6 +19,96 @@ String _kg(double v) {
   return s;
 }
 
+const _disclaimer =
+    'Menampilkan indikasi status berat badan kucing berdasarkan data yang '
+    'tersedia, seperti berat badan, usia, dan karakteristik kucing. Hasilnya '
+    'merupakan informasi awal, bukan pengganti diagnosis dokter hewan.';
+
+// ===================================================================
+// Helper status & saran
+// ===================================================================
+
+Color _statusColor(ObesityStatus s) {
+  switch (s) {
+    case ObesityStatus.normal:
+      return AppColors.success;
+    case ObesityStatus.overweight:
+      return AppColors.danger;
+    case ObesityStatus.underweight:
+      return AppColors.warning;
+    case ObesityStatus.unknown:
+      return AppColors.textSecondary;
+  }
+}
+
+IconData _statusIcon(ObesityStatus s) {
+  switch (s) {
+    case ObesityStatus.normal:
+      return Icons.check_circle_rounded;
+    case ObesityStatus.overweight:
+      return Icons.warning_amber_rounded;
+    case ObesityStatus.underweight:
+      return Icons.info_rounded;
+    case ObesityStatus.unknown:
+      return Icons.help_outline_rounded;
+  }
+}
+
+class _AdviceItem {
+  final IconData icon;
+  final String text;
+  const _AdviceItem(this.icon, this.text);
+}
+
+List<_AdviceItem> _adviceFor(ObesityStatus s) {
+  switch (s) {
+    case ObesityStatus.overweight:
+      return const [
+        _AdviceItem(Icons.restaurant_rounded,
+            'Kurangi porsi makan secara bertahap, jangan langsung drastis. Pengurangan makan yang terlalu tiba-tiba bisa membuat kucing sakit.'),
+        _AdviceItem(Icons.no_food_rounded,
+            'Batasi camilan dan makanan manusia. Pilih pakan diet atau rendah kalori.'),
+        _AdviceItem(Icons.sports_esports_rounded,
+            'Ajak bermain 10-15 menit, 2 kali sehari (bola, pancingan bulu, laser) supaya lebih aktif bergerak.'),
+        _AdviceItem(Icons.scale_rounded,
+            'Timbang rutin, misalnya tiap 2 minggu, lalu catat di sini untuk memantau tren.'),
+        _AdviceItem(Icons.local_hospital_rounded,
+            'Konsultasikan program diet dengan dokter hewan, terutama kalau berat tidak turun.'),
+      ];
+    case ObesityStatus.underweight:
+      return const [
+        _AdviceItem(Icons.restaurant_rounded,
+            'Beri makan porsi kecil tapi lebih sering, dengan pakan berkalori dan bernutrisi tinggi.'),
+        _AdviceItem(Icons.water_drop_rounded,
+            'Pastikan air bersih selalu tersedia dan perhatikan nafsu makannya.'),
+        _AdviceItem(Icons.medical_services_rounded,
+            'Waspadai cacingan atau masalah gigi dan pencernaan yang bisa membuat kucing sulit makan.'),
+        _AdviceItem(Icons.scale_rounded,
+            'Timbang tiap minggu untuk memantau kenaikan berat badan.'),
+        _AdviceItem(Icons.local_hospital_rounded,
+            'Segera periksa ke dokter hewan kalau berat terus turun atau kucing tampak lesu.'),
+      ];
+    case ObesityStatus.normal:
+      return const [
+        _AdviceItem(Icons.restaurant_rounded,
+            'Pertahankan porsi makan dan jenis pakan yang sekarang.'),
+        _AdviceItem(Icons.sports_esports_rounded,
+            'Tetap ajak bermain setiap hari supaya kucing aktif.'),
+        _AdviceItem(Icons.scale_rounded,
+            'Timbang rutin sebulan sekali untuk menjaga berat tetap stabil.'),
+        _AdviceItem(Icons.local_hospital_rounded,
+            'Tetap lakukan pemeriksaan dan vaksin sesuai jadwal ke dokter hewan.'),
+      ];
+    case ObesityStatus.unknown:
+      return const [
+        _AdviceItem(Icons.edit_note_rounded,
+            'Lengkapi data umur dan berat badan kucing di profil supaya status bisa dihitung.'),
+        _AdviceItem(Icons.scale_rounded,
+            'Catat berat badan terbaru dengan tombol di bawah.'),
+      ];
+  }
+}
+
 /// FR-07, FR-08, FR-09: input berat, grafik tren, status obesitas
 class WeightScreen extends StatefulWidget {
   final Cat cat;
@@ -196,7 +286,14 @@ class _WeightScreenState extends State<WeightScreen> {
         weightKg: weight,
         recordedAt: selectedDate,
       ));
-      _load();
+
+      // Ambil data terbaru, perbarui layar, lalu tampilkan hasil status.
+      final data = await _fetch();
+      if (!mounted) return;
+      setState(() {
+        _future = Future.value(data);
+      });
+      await _showResultSheet(data.obesity);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -228,21 +325,120 @@ class _WeightScreenState extends State<WeightScreen> {
   }
 
   // ---------------------------------------------------------------
-  // UI
+  // Hasil status setelah input berat
   // ---------------------------------------------------------------
-  Color _statusColor(ObesityStatus s) {
-    switch (s) {
-      case ObesityStatus.normal:
-        return AppColors.success;
-      case ObesityStatus.overweight:
-        return AppColors.danger;
-      case ObesityStatus.underweight:
-        return AppColors.warning;
-      case ObesityStatus.unknown:
-        return AppColors.textSecondary;
-    }
+  Future<void> _showResultSheet(ObesityResult ob) {
+    final color = _statusColor(ob.status);
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.of(ctx).padding.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.dotInactive,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Center(
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(_statusIcon(ob.status), color: color, size: 38),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Hasil Cek Status Obesitas',
+              textAlign: TextAlign.center,
+              style: Theme.of(ctx).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${widget.cat.name}: ${ob.label}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            if (ob.currentWeight != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Berat ${ob.currentWeight} kg'
+                '${ob.minIdeal != null ? '  •  Ideal ${ob.minIdeal} - ${ob.maxIdeal} kg' : ''}',
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: 14),
+            Text(
+              ob.message,
+              textAlign: TextAlign.center,
+              style:
+                  Theme.of(ctx).textTheme.bodyMedium?.copyWith(height: 1.45),
+            ),
+            const SizedBox(height: 20),
+            Text('Saran',
+                style: Theme.of(ctx)
+                    .textTheme
+                    .headlineSmall
+                    ?.copyWith(fontSize: 16)),
+            const SizedBox(height: 10),
+            _AdviceList(status: ob.status),
+            const SizedBox(height: 8),
+            const _DisclaimerNote(),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 50,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.weightAccent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                child: const Text('Mengerti',
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
+  // ---------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------
   Widget _card({
     required Widget child,
     EdgeInsets padding = const EdgeInsets.all(16),
@@ -259,8 +455,105 @@ class _WeightScreenState extends State<WeightScreen> {
     );
   }
 
+  /// Kartu status utama: label besar berwarna, berat saat ini,
+  /// posisi berat pada rentang ideal, dan kesimpulan singkat.
   Widget _buildStatusCard(ObesityResult ob) {
     final color = _statusColor(ob.status);
+    final hasRange = ob.currentWeight != null &&
+        ob.minIdeal != null &&
+        ob.maxIdeal != null;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(_statusIcon(ob.status), color: color, size: 28),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Status berat badan',
+                        style: Theme.of(context).textTheme.bodyMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      ob.label,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('Berat saat ini',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    ob.currentWeight != null ? '${ob.currentWeight} kg' : '-',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (hasRange) ...[
+            const SizedBox(height: 18),
+            _RangeMeter(
+              current: ob.currentWeight!.toDouble(),
+              minIdeal: ob.minIdeal!.toDouble(),
+              maxIdeal: ob.maxIdeal!.toDouble(),
+              markerColor: color,
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: Text(
+                'Rentang ideal: ${ob.minIdeal} - ${ob.maxIdeal} kg',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.weightAccent,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Text(
+            ob.message,
+            style:
+                Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdviceCard(ObesityResult ob) {
     return _card(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -269,85 +562,29 @@ class _WeightScreenState extends State<WeightScreen> {
           Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 36,
+                height: 36,
                 decoration: const BoxDecoration(
                   color: AppColors.weightAccentSoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.monitor_weight_rounded,
-                    color: AppColors.weightAccent, size: 24),
+                child: const Icon(Icons.lightbulb_rounded,
+                    color: AppColors.weightAccent, size: 20),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Berat saat ini',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      ob.currentWeight != null ? '${ob.currentWeight} kg' : '-',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.weightAccent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  ob.label,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                  ),
-                ),
+                child: Text('Saran untuk ${widget.cat.name}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineSmall
+                        ?.copyWith(fontSize: 16)),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text(ob.message,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(height: 1.4)),
-          if (ob.minIdeal != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.weightAccentSoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.straighten_rounded,
-                      size: 16, color: AppColors.weightAccent),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Rentang ideal: ${ob.minIdeal} - ${ob.maxIdeal} kg',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.weightAccent,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          _AdviceList(status: ob.status),
+          const SizedBox(height: 6),
+          const _DisclaimerNote(),
         ],
       ),
     );
@@ -467,8 +704,13 @@ class _WeightScreenState extends State<WeightScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: [
-              // --- Kartu status (FR-07) ---
+              // --- Cek Status Obesitas (FR-07) ---
+              Text('Cek Status Obesitas',
+                  style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 12),
               _buildStatusCard(ob),
+              const SizedBox(height: 14),
+              _buildAdviceCard(ob),
               const SizedBox(height: 26),
 
               // --- Grafik tren (FR-09) ---
@@ -557,6 +799,213 @@ class _WeightData {
   final List<WeightLog> logs;
   final ObesityResult obesity;
   _WeightData({required this.logs, required this.obesity});
+}
+
+// ===================================================================
+// Komponen status & saran
+// ===================================================================
+
+/// Daftar saran sesuai status (kurus / normal / gemuk).
+class _AdviceList extends StatelessWidget {
+  final ObesityStatus status;
+  const _AdviceList({required this.status});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _adviceFor(status);
+    return Column(
+      children: [
+        for (final item in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: AppColors.weightAccentSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(item.icon,
+                      size: 17, color: AppColors.weightAccent),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      item.text,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(
+                              height: 1.4, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _DisclaimerNote extends StatelessWidget {
+  const _DisclaimerNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outline_rounded,
+              size: 16, color: AppColors.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _disclaimer,
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bar posisi berat badan: zona kurus (kuning), ideal (hijau), gemuk
+/// (merah). Penanda bulat menunjukkan berat saat ini.
+class _RangeMeter extends StatelessWidget {
+  final double current;
+  final double minIdeal;
+  final double maxIdeal;
+  final Color markerColor;
+
+  const _RangeMeter({
+    required this.current,
+    required this.minIdeal,
+    required this.maxIdeal,
+    required this.markerColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final span = maxIdeal - minIdeal;
+    final pad = span <= 0 ? 1.0 : span * 0.8;
+    final lo = minIdeal - pad;
+    final hi = maxIdeal + pad;
+
+    double frac(double v) =>
+        ((v - lo) / (hi - lo)).clamp(0.0, 1.0).toDouble();
+
+    final idealStart = frac(minIdeal);
+    final idealEnd = frac(maxIdeal);
+    final pos = frac(current);
+
+    const barH = 10.0;
+    const markerR = 9.0;
+
+    return Column(
+      children: [
+        LayoutBuilder(
+          builder: (context, c) {
+            final w = c.maxWidth;
+            return SizedBox(
+              height: markerR * 2,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: markerR - barH / 2,
+                    width: w * idealStart,
+                    height: barH,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.warning.withValues(alpha: 0.55),
+                        borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(8)),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * idealStart,
+                    top: markerR - barH / 2,
+                    width: w * (idealEnd - idealStart),
+                    height: barH,
+                    child: Container(color: AppColors.success),
+                  ),
+                  Positioned(
+                    left: w * idealEnd,
+                    top: markerR - barH / 2,
+                    width: w * (1 - idealEnd),
+                    height: barH,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.danger.withValues(alpha: 0.55),
+                        borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(8)),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * pos - markerR,
+                    top: 0,
+                    child: Container(
+                      width: markerR * 2,
+                      height: markerR * 2,
+                      decoration: BoxDecoration(
+                        color: markerColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.18),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        const Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text('Kurus',
+                style: TextStyle(
+                    fontSize: 11, color: AppColors.textSecondary)),
+            Text('Ideal',
+                style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSecondary)),
+            Text('Gemuk',
+                style: TextStyle(
+                    fontSize: 11, color: AppColors.textSecondary)),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 // ===================================================================

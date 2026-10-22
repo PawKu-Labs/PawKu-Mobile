@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/create_mitra_wizard_screen.dart';
@@ -154,6 +155,70 @@ class _PendingHostState extends State<_PendingHost> {
   final _service = MitraService();
   late Petshop _mitra = widget.initial;
 
+  /// Buka form perbaikan (wizard mode edit). Kalau berhasil dikirim, muat
+  /// ulang data supaya layar berganti ke tampilan "sedang ditinjau".
+  Future<void> _resubmit() async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (ctx) => CreateMitraWizardScreen(
+          editing: _mitra,
+          onSubmitted: () => Navigator.of(ctx).pop(true),
+        ),
+      ),
+    );
+    if (sent != true || !mounted) return;
+    try {
+      final list = await _service.getMyMitras();
+      for (final m in list) {
+        if (m.id == _mitra.id) {
+          if (mounted) setState(() => _mitra = m);
+          break;
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Pengajuan ulang terkirim. Menunggu tinjauan Admin.')));
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Pendaftaran'),
+        content: Text(
+            'Hapus pendaftaran "${_mitra.name}"? Data dan foto yang kamu isi '
+            'tidak bisa dikembalikan. Kamu tetap bisa mendaftar lagi dari awal.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _service.deleteMitra(_mitra.id);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger
+          .showSnackBar(const SnackBar(content: Text('Pendaftaran dihapus')));
+    } on PostgrestException catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e.code == '23503'
+              ? 'Mitra ini punya riwayat booking, jadi tidak bisa dihapus.'
+              : 'Gagal menghapus: ${e.message}')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Gagal menghapus: $e')));
+    }
+  }
+
   Future<void> _refresh() async {
     try {
       final list = await _service.getMyMitras();
@@ -199,6 +264,8 @@ class _PendingHostState extends State<_PendingHost> {
         _refresh();
       },
       onBack: () => Navigator.of(context).pop(),
+      onResubmit: _resubmit,
+      onDelete: _delete,
     );
   }
 }

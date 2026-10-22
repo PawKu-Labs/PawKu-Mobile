@@ -11,6 +11,10 @@ import 'package:pawku/features/health_tracker/pregnancy_screen.dart';
 
 /// Halaman pusat kesehatan per kucing — ringkasan + pintu masuk
 /// ke semua submodul kesehatan.
+///
+/// Warna kategori sama dengan tab Jadwal:
+///  Timbang -> info (biru), Vaksin -> success (hijau),
+///  Pengingat -> primary (oranye), Kehamilan -> warning (amber).
 class HealthDetailScreen extends StatefulWidget {
   final Cat cat;
   const HealthDetailScreen({super.key, required this.cat});
@@ -121,7 +125,9 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
               if (loading)
                 const Padding(
                   padding: EdgeInsets.all(40),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: CircularProgressIndicator(color: AppColors.primary),
+                  ),
                 )
               else if (snapshot.hasError)
                 Padding(
@@ -143,22 +149,22 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
                       _ShortcutCard(
                         icon: Icons.monitor_weight_rounded,
                         label: 'Timbang',
-                        color: AppColors.weightAccent,
-                        colorSoft: AppColors.weightAccentSoft,
+                        color: AppColors.info,
+                        colorSoft: AppColors.infoSoft,
                         onTap: () => _go(WeightScreen(cat: widget.cat)),
                       ),
                       _ShortcutCard(
                         icon: Icons.vaccines_rounded,
                         label: 'Vaksin',
-                        color: AppColors.vaccine,
-                        colorSoft: AppColors.vaccineSoft,
+                        color: AppColors.success,
+                        colorSoft: AppColors.successSoft,
                         onTap: () => _go(VaccineScreen(cat: widget.cat)),
                       ),
                       _ShortcutCard(
                         icon: Icons.alarm_rounded,
                         label: 'Pengingat',
-                        color: AppColors.feeding,
-                        colorSoft: AppColors.feedingSoft,
+                        color: AppColors.primary,
+                        colorSoft: AppColors.primarySoft,
                         badge: s != null && s.activeReminders > 0
                             ? '${s.activeReminders}'
                             : null,
@@ -168,8 +174,8 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
                         _ShortcutCard(
                           icon: Icons.child_care_rounded,
                           label: 'Kehamilan',
-                          color: AppColors.pregnancy,
-                          colorSoft: AppColors.pregnancySoft,
+                          color: AppColors.warning,
+                          colorSoft: AppColors.warningSoft,
                           onTap: () => _go(PregnancyScreen(cat: widget.cat)),
                         ),
                     ],
@@ -181,7 +187,7 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.vaccineSoft,
+                        color: AppColors.successSoft,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Row(
@@ -194,7 +200,7 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(Icons.event_available_rounded,
-                                color: AppColors.vaccine, size: 20),
+                                color: AppColors.success, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -207,7 +213,9 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
                                 Text(
                                   s!.upcomingVaccine!.vaccineName,
                                   style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ],
@@ -238,8 +246,8 @@ class _Summary {
   });
 }
 
-/// Banner warna dengan avatar besar di tengah, plus tombol back & edit
-/// yang melayang — gaya "hero header" ala Anabulku.
+/// Banner oranye dengan avatar besar di tengah, plus tombol back & edit
+/// yang melayang — gaya "hero header", sama dengan header Profil.
 class _HeroHeader extends StatelessWidget {
   final Cat cat;
   final String? statusLabel;
@@ -262,13 +270,13 @@ class _HeroHeader extends StatelessWidget {
 
     return Container(
       padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 8),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primarySoft, AppColors.primary.withValues(alpha: 0.28)],
+          colors: [AppColors.primary, AppColors.primaryDark],
         ),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
       ),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
@@ -278,21 +286,17 @@ class _HeroHeader extends StatelessWidget {
             Positioned(
               top: -30,
               left: -20,
-              child: _Blob(size: 100, color: Colors.white.withValues(alpha: 0.35)),
+              child: _Blob(size: 100, color: Colors.white.withValues(alpha: 0.14)),
             ),
             Positioned(
               top: 40,
               right: -30,
-              child: _Blob(size: 130, color: Colors.white.withValues(alpha: 0.25)),
+              child: _Blob(size: 130, color: Colors.white.withValues(alpha: 0.10)),
             ),
             Positioned(
               bottom: -20,
               right: 40,
-              child: _Blob(
-                size: 60,
-                color: (isFemale ? const Color(0xFFE64980) : const Color(0xFF4C6EF5))
-                    .withValues(alpha: 0.18),
-              ),
+              child: _Blob(size: 60, color: Colors.white.withValues(alpha: 0.12)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 44),
@@ -314,7 +318,7 @@ class _HeroHeader extends StatelessWidget {
                     ),
                     child: CircleAvatar(
                       radius: 46,
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.12),
+                      backgroundColor: AppColors.primarySoft,
                       backgroundImage:
                           cat.photoUrl != null ? NetworkImage(cat.photoUrl!) : null,
                       child: cat.photoUrl == null
@@ -327,28 +331,40 @@ class _HeroHeader extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        cat.name,
-                        style: const TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w800),
+                      Flexible(
+                        child: Text(
+                          cat.name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        isFemale ? Icons.female : Icons.male,
-                        size: 18,
-                        color: isFemale
-                            ? const Color(0xFFE64980)
-                            : const Color(0xFF4C6EF5),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          isFemale ? Icons.female : Icons.male,
+                          size: 16,
+                          color: isFemale ? AppColors.primary : AppColors.info,
+                        ),
                       ),
                     ],
                   ),
                   if (statusLabel != null) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 5),
                       decoration: BoxDecoration(
-                        color: pillColor.withValues(alpha: 0.14),
+                        color: Colors.white.withValues(alpha: 0.95),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
@@ -401,7 +417,7 @@ class _RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white.withValues(alpha: 0.9),
+      color: Colors.white.withValues(alpha: 0.92),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -416,8 +432,7 @@ class _RoundIconButton extends StatelessWidget {
 }
 
 /// Kartu putih 2x2 (Ras/Kelamin/Umur/Berat) yang "mengapung" di atas
-/// hero header — tiap stat sekarang punya ikon+warna sendiri biar
-/// nggak cuma teks polos.
+/// hero header — tiap stat punya ikon dan warna palet sendiri.
 class _StatGrid extends StatelessWidget {
   final String breed;
   final String gender;
@@ -435,8 +450,7 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final genderColor =
-        isFemale ? const Color(0xFFE64980) : const Color(0xFF4C6EF5);
+    final genderColor = isFemale ? AppColors.primary : AppColors.info;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -445,7 +459,7 @@ class _StatGrid extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: AppColors.brown.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -458,7 +472,7 @@ class _StatGrid extends StatelessWidget {
               Expanded(
                 child: _StatItem(
                   icon: Icons.pets_rounded,
-                  color: AppColors.petshop,
+                  color: AppColors.primary,
                   label: 'Ras',
                   value: breed,
                 ),
@@ -479,7 +493,7 @@ class _StatGrid extends StatelessWidget {
               Expanded(
                 child: _StatItem(
                   icon: Icons.cake_rounded,
-                  color: AppColors.pregnancy,
+                  color: AppColors.warning,
                   label: 'Umur',
                   value: age,
                 ),
@@ -487,7 +501,7 @@ class _StatGrid extends StatelessWidget {
               Expanded(
                 child: _StatItem(
                   icon: Icons.monitor_weight_rounded,
-                  color: AppColors.weightAccent,
+                  color: AppColors.info,
                   label: 'Berat',
                   value: weight,
                 ),
@@ -538,8 +552,11 @@ class _StatItem extends StatelessWidget {
                       ?.copyWith(fontSize: 11.5)),
               const SizedBox(height: 2),
               Text(value,
-                  style:
-                      const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14.5,
+                    color: AppColors.textPrimary,
+                  ),
                   overflow: TextOverflow.ellipsis),
             ],
           ),
@@ -549,8 +566,7 @@ class _StatItem extends StatelessWidget {
   }
 }
 
-/// Kartu shortcut bulat warna-warni — pintu masuk ke tiap submodul
-/// kesehatan, gantinya list menu vertikal yang polos.
+/// Kartu shortcut bulat — pintu masuk ke tiap submodul kesehatan.
 class _ShortcutCard extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -613,7 +629,11 @@ class _ShortcutCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               label,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
               textAlign: TextAlign.center,
             ),
           ],

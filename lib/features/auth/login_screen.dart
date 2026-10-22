@@ -37,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
     // Listener ini sekarang hanya untuk jalur web (OAuth redirect), di mana
     // app dimuat ulang dan login selesai di luar fungsi handler.
     _authSub = supabase.auth.onAuthStateChange.listen((data) {
+      if (!mounted) return; // ← tambahkan baris iniif (!mounted) return; // ← tambahkan baris ini
       if (data.event == AuthChangeEvent.signedIn &&
           !_isManualAuthInProgress &&
           (ModalRoute.of(context)?.isCurrent ?? false)) {

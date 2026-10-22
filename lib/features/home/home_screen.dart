@@ -5,6 +5,7 @@ import 'package:pawku/features/home/widgets/layanan_tab.dart';
 import 'package:pawku/features/home/widgets/schedule_tab.dart';
 import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/profile_tab.dart';
+import 'package:pawku/features/notifications/notification_bell.dart';
 
 const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
@@ -44,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
     HomeTab(
       key: _homeKey,
       onOpenMitraTab: () => _select(_kTabMitra),
+      onOpenScheduleTab: () => _select(_kTabSchedule),
     ),
     const ScheduleTab(),
     const LayananTab(), // Layanan
@@ -77,7 +79,9 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         toolbarHeight: 56,
-        backgroundColor: AppColors.background,
+        // Beranda: AppBar oranye menyatu dengan header; tab lain: krem.
+        backgroundColor:
+            _currentIndex == _kTabHome ? AppColors.primary : AppColors.background,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
@@ -95,16 +99,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            child: IconButton(
-              icon: const Icon(Icons.notifications_outlined,
-                  size: 20, color: AppColors.primary),
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Notifikasi belum tersedia, nyusul ya 👀'),
-                  ),
-                );
-              },
+            // Lonceng dengan lencana jumlah belum dibaca; ketuk untuk
+            // membuka halaman Notifikasi.
+            child: const NotificationBell(
+              color: AppColors.primary,
+              size: 20,
             ),
           ),
         ],

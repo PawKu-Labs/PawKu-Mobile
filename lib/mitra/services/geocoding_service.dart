@@ -10,6 +10,10 @@ class GeoPlace {
 
   /// Alamat ringkas siap pakai, mis. "Jl. Ahmad Yani, Baloi Indah, Lubuk Baja, Batam, Kepulauan Riau".
   final String address;
+
+  /// Nama jalan (+ nomor kalau ada), tanpa kelurahan/kota/provinsi.
+  /// Dipakai kolom "Alamat Lengkap" di pendaftaran Mitra.
+  final String? street;
   final String? village;
   final String? district;
   final String? city;
@@ -19,6 +23,7 @@ class GeoPlace {
   const GeoPlace({
     required this.point,
     required this.address,
+    this.street,
     this.village,
     this.district,
     this.city,
@@ -63,6 +68,7 @@ class GeoPlace {
     return GeoPlace(
       point: point,
       address: address,
+      street: street,
       village: village,
       district: district,
       city: city,

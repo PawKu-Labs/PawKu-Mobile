@@ -24,6 +24,13 @@ class Petshop {
   /// Alasan penolakan dari Admin (kolom mitras.rejection_reason); hanya
   /// terisi kalau status = 'rejected'.
   final String? rejectionReason;
+
+  /// Catatan pemilik untuk Admin saat mengajukan ulang (mitras.owner_note).
+  final String? ownerNote;
+
+  /// Waktu pengajuan ulang terakhir (mitras.resubmitted_at); null kalau
+  /// belum pernah diajukan ulang.
+  final DateTime? resubmittedAt;
   final double? avgRating;
   final int reviewCount;
 
@@ -43,6 +50,8 @@ class Petshop {
     this.galleryPhotoUrls = const [],
     this.status = 'approved',
     this.rejectionReason,
+    this.ownerNote,
+    this.resubmittedAt,
     this.avgRating,
     this.reviewCount = 0,
   });
@@ -65,6 +74,10 @@ class Petshop {
             : const [],
         status: json['status'] as String? ?? 'approved',
         rejectionReason: json['rejection_reason'] as String?,
+        ownerNote: json['owner_note'] as String?,
+        resubmittedAt: json['resubmitted_at'] != null
+            ? DateTime.tryParse(json['resubmitted_at'] as String)
+            : null,
       );
 
   /// Foto utama buat ditampilkan di kartu/list -- prioritaskan logo,
@@ -157,9 +170,21 @@ class PetshopService {
   final int? durationMinutes;
   final bool isActive;
 
-  /// Kapasitas layanan (kolom mitra_services.capacity), mis. jumlah kamar
-  /// untuk PAW_HOTEL. Null = tidak dibatasi di level layanan.
+  /// Jumlah kamar (hotel). Null = tidak dibatasi di level layanan.
   final int? capacity;
+
+  /// Kucing per kamar (hotel). Null dianggap 1.
+  final int? catsPerRoom;
+
+  /// Kelas kamar, opsional (Standard / Deluxe / VIP / isian sendiri).
+  final String? roomClass;
+
+  /// Fasilitas kamar yang dicentang Mitra.
+  final List<String> facilities;
+
+  /// Jam check-in dan check-out "HH:mm:ss" (hotel).
+  final String checkinTime;
+  final String checkoutTime;
 
   PetshopService({
     required this.id,
@@ -169,6 +194,11 @@ class PetshopService {
     this.durationMinutes,
     this.isActive = true,
     this.capacity,
+    this.catsPerRoom,
+    this.roomClass,
+    this.facilities = const [],
+    this.checkinTime = '14:00:00',
+    this.checkoutTime = '12:00:00',
   });
 
   factory PetshopService.fromJson(Map<String, dynamic> json) => PetshopService(
@@ -179,7 +209,25 @@ class PetshopService {
         durationMinutes: json['duration_minutes'] as int?,
         isActive: json['is_active'] as bool? ?? true,
         capacity: json['capacity'] as int?,
+        catsPerRoom: json['cats_per_room'] as int?,
+        roomClass: json['room_class'] as String?,
+        facilities: json['facilities'] != null
+            ? (json['facilities'] as List).map((e) => e.toString()).toList()
+            : const [],
+        checkinTime: json['checkin_time'] as String? ?? '14:00:00',
+        checkoutTime: json['checkout_time'] as String? ?? '12:00:00',
       );
+
+  /// Total tempat kucing per malam = jumlah kamar x kucing per kamar.
+  int? get totalSpots =>
+      capacity == null ? null : capacity! * (catsPerRoom ?? 1);
+
+  static String _clock(String t) =>
+      (t.length >= 5 ? t.substring(0, 5) : t).replaceFirst(':', '.');
+
+  /// "14.00"
+  String get checkinLabel => _clock(checkinTime);
+  String get checkoutLabel => _clock(checkoutTime);
 
   String get priceLabel {
     final s = price.toStringAsFixed(0);
@@ -334,6 +382,10 @@ class Booking {
         service?['petshops']) as Map<String, dynamic>?;
     final reviews = json['reviews'];
 
+    // Salinan yang disimpan saat booking dibuat dipakai lebih dulu, supaya
+    // riwayat tetap utuh walau layanan atau jadwalnya sudah dihapus Mitra.
+    final slotDateRaw = (json['slot_date'] ?? slot?['date']) as String?;
+
     return Booking(
       id: json['id'] as String?,
       slotId: (json['slot_id'] as String?) ?? '',
@@ -347,14 +399,17 @@ class Booking {
           : null,
       catName: cat?['name'] as String?,
       catPhotoUrl: cat?['photo_url'] as String?,
-      serviceName: service?['name'] as String?,
-      servicePrice: (service?['price'] as num?)?.toDouble(),
+      serviceName:
+          (json['service_name'] as String?) ?? (service?['name'] as String?),
+      servicePrice: ((json['service_price'] as num?) ??
+              (service?['price'] as num?))
+          ?.toDouble(),
       petshopName: shop?['name'] as String?,
-      slotDate: slot?['date'] != null
-          ? DateTime.parse(slot!['date'] as String)
-          : null,
-      slotTime: slot?['start_time'] as String?,
-      slotEndTime: slot?['end_time'] as String?,
+      slotDate: slotDateRaw != null ? DateTime.parse(slotDateRaw) : null,
+      slotTime: (json['slot_start_time'] as String?) ??
+          (slot?['start_time'] as String?),
+      slotEndTime:
+          (json['slot_end_time'] as String?) ?? (slot?['end_time'] as String?),
       hasReview: reviews is List ? reviews.isNotEmpty : reviews != null,
       checkInAt: json['check_in_at'] != null
           ? DateTime.tryParse(json['check_in_at'] as String)

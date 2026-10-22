@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -12,12 +13,35 @@ import 'package:pawku/core/theme.dart';
 /// Kucing) -- pin gak bisa dipindah. Sebagai gantinya, TAP di peta
 /// langsung buka Google Maps dengan rute dari lokasi HP user ke titik
 /// petshop ini. [onLocationSelected] jadi opsional di mode ini.
+///
+/// [centerPin] = true (pendaftaran Mitra): pin TETAP di tengah peta dan
+/// pengguna menggeser/zoom petanya. Begitu geseran berhenti sebentar,
+/// titik tengah dilaporkan lewat [onLocationSelected]. Ketuk di peta tetap
+/// bisa: petanya bergeser supaya titik itu ada di bawah pin.
+///
+/// Kalau [initialLat]/[initialLng] berubah dari luar (mis. hasil pencarian
+/// alamat), peta ikut pindah ke titik baru tanpa dibangun ulang.
 class LocationMapPicker extends StatefulWidget {
   final double? initialLat;
   final double? initialLng;
   final ValueChanged<LatLng>? onLocationSelected;
   final bool readOnly;
   final double height;
+
+  /// Zoom awal peta.
+  final double initialZoom;
+
+  /// Zoom saat peta dipindah dari luar (mis. hasil pencarian alamat).
+  /// Null = pertahankan zoom yang sedang dipakai.
+  final double? moveZoom;
+
+  /// Pin tetap di tengah, pengguna menggeser peta (gaya ojek online).
+  final bool centerPin;
+
+  /// Tampilkan teks "Titik dipilih ..." dan petunjuk di bawah peta
+  /// (hanya saat tidak readOnly). Matikan kalau halaman pemanggil sudah
+  /// menampilkan koordinatnya sendiri.
+  final bool showCaption;
 
   const LocationMapPicker({
     super.key,
@@ -26,6 +50,10 @@ class LocationMapPicker extends StatefulWidget {
     this.onLocationSelected,
     this.readOnly = false,
     this.height = 280,
+    this.initialZoom = 14,
+    this.moveZoom,
+    this.centerPin = false,
+    this.showCaption = true,
   }) : assert(
           readOnly || onLocationSelected != null,
           'onLocationSelected wajib diisi kalau readOnly=false',
@@ -41,6 +69,12 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
   late LatLng _picked;
   final _mapController = MapController();
 
+  /// Titik terakhir yang kita laporkan ke pemanggil. Dipakai supaya
+  /// "gema" dari pemanggil (initialLat/Lng yang ikut berubah) tidak
+  /// dianggap perintah pindah peta, apalagi saat pengguna masih menggeser.
+  LatLng? _lastReported;
+  Timer? _settleTimer;
+
   @override
   void initState() {
     super.initState();
@@ -49,9 +83,64 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
         : _defaultCenter;
   }
 
+  @override
+  void dispose() {
+    _settleTimer?.cancel();
+    super.dispose();
+  }
+
+  bool _sameSpot(LatLng a, LatLng b) =>
+      (a.latitude - b.latitude).abs() < 1e-6 &&
+      (a.longitude - b.longitude).abs() < 1e-6;
+
+  @override
+  void didUpdateWidget(covariant LocationMapPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final lat = widget.initialLat;
+    final lng = widget.initialLng;
+    if (lat == null || lng == null) return;
+    if (lat == oldWidget.initialLat && lng == oldWidget.initialLng) return;
+
+    final target = LatLng(lat, lng);
+    final reported = _lastReported;
+    if (reported != null && _sameSpot(target, reported)) return; // gema sendiri
+    if (_sameSpot(target, _picked)) return; // sudah di sana
+
+    _picked = target;
+    // Menggerakkan MapController saat build tidak diperbolehkan, jadi
+    // tunggu frame ini selesai.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final zoom = widget.moveZoom ?? _mapController.camera.zoom;
+      _mapController.move(target, zoom);
+    });
+  }
+
   void _onTap(TapPosition tapPos, LatLng point) {
+    _settleTimer?.cancel();
     setState(() => _picked = point);
+    _lastReported = point;
+    if (widget.centerPin) {
+      // Bawa titik yang diketuk ke bawah pin di tengah.
+      _mapController.move(point, _mapController.camera.zoom);
+    }
     widget.onLocationSelected?.call(point);
+  }
+
+  /// Mode centerPin: titik terpilih = titik tengah peta. Dilaporkan setelah
+  /// geseran/zoom berhenti ~0,45 detik. Perubahan dari kode (hasGesture =
+  /// false) diabaikan.
+  void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    if (!widget.centerPin || widget.readOnly) return;
+    _picked = camera.center;
+    if (!hasGesture) return;
+    _settleTimer?.cancel();
+    _settleTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      setState(() {}); // segarkan teks koordinat
+      _lastReported = _picked;
+      widget.onLocationSelected?.call(_picked);
+    });
   }
 
   /// Buka Google Maps (app kalau ada, browser kalau nggak) langsung
@@ -74,6 +163,8 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final pinInCenter = widget.centerPin && !widget.readOnly;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -87,8 +178,10 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
                   mapController: _mapController,
                   options: MapOptions(
                     initialCenter: _picked,
-                    initialZoom: 14,
+                    initialZoom: widget.initialZoom,
                     onTap: widget.readOnly ? null : _onTap,
+                    onPositionChanged:
+                        pinInCenter ? _onPositionChanged : null,
                   ),
                   children: [
                     TileLayer(
@@ -96,22 +189,38 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.pawku.app',
                     ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: _picked,
-                          width: 40,
-                          height: 40,
-                          child: const Icon(
-                            Icons.location_on,
-                            color: AppColors.primary,
-                            size: 40,
+                    if (!pinInCenter)
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _picked,
+                            width: 40,
+                            height: 40,
+                            child: const Icon(
+                              Icons.location_on,
+                              color: AppColors.primary,
+                              size: 40,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                   ],
                 ),
+                // Mode centerPin: pin digambar tetap di tengah. Padding bawah
+                // setinggi ikon supaya ujung pin pas di titik tengah peta.
+                if (pinInCenter)
+                  const IgnorePointer(
+                    child: Center(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 40),
+                        child: Icon(
+                          Icons.location_on,
+                          color: AppColors.primary,
+                          size: 40,
+                        ),
+                      ),
+                    ),
+                  ),
                 // Di mode read-only, lapisan ini nutupin seluruh peta
                 // dan nangkep tap-nya -- bukan buat geser pin (emang
                 // gak bisa lagi), tapi buat langsung buka rute Maps.
@@ -182,7 +291,7 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
             ),
           ),
         ),
-        if (!widget.readOnly) ...[
+        if (!widget.readOnly && widget.showCaption) ...[
           const SizedBox(height: 8),
           Text(
             'Titik dipilih: ${_picked.latitude.toStringAsFixed(6)}, ${_picked.longitude.toStringAsFixed(6)}',
@@ -190,7 +299,9 @@ class _LocationMapPickerState extends State<LocationMapPicker> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Ketuk di peta buat pindahin pin ke lokasi tokomu',
+            widget.centerPin
+                ? 'Geser peta sampai pin pas di lokasi tokomu'
+                : 'Ketuk di peta buat pindahin pin ke lokasi tokomu',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],

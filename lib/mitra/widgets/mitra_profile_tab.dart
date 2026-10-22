@@ -4,13 +4,14 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/edit_petshop_profile_screen.dart';
 import 'package:pawku/mitra/edit_operating_hours_screen.dart';
+import 'package:pawku/mitra/manage_mitra_photos_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 class MitraProfileTab extends StatelessWidget {
   final Petshop petshop;
 
-  /// Dipanggil kalau layar Edit Profil / Jam Operasional pop dengan
-  /// hasil true -- minta MitraDashboardScreen narik ulang data toko
+  /// Dipanggil kalau layar Edit Profil / Jam Operasional / Kelola Foto pop
+  /// dengan hasil true -- minta MitraDashboardScreen narik ulang data toko
   /// biar semua tab langsung lihat versi terbaru.
   final VoidCallback onPetshopUpdated;
   const MitraProfileTab({
@@ -41,6 +42,15 @@ class MitraProfileTab extends StatelessWidget {
     if (context.mounted) {
       Navigator.of(context).pushNamedAndRemoveUntil('/login', (r) => false);
     }
+  }
+
+  Future<void> _openPhotos(BuildContext context) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ManageMitraPhotosScreen(petshop: petshop),
+      ),
+    );
+    if (saved == true) onPetshopUpdated();
   }
 
   @override
@@ -227,6 +237,12 @@ class MitraProfileTab extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        _PhotoSection(
+          urls: petshop.galleryPhotoUrls,
+          color: info.color,
+          onManage: () => _openPhotos(context),
+        ),
         const SizedBox(height: 24),
         _ProfileTile(
           icon: Icons.edit_rounded,
@@ -269,6 +285,149 @@ class MitraProfileTab extends StatelessWidget {
           onTap: () => _handleLogout(context),
         ),
       ],
+    );
+  }
+}
+
+/// Foto-foto usaha yang diunggah saat mendaftar, lengkap dengan tombol
+/// Kelola (tambah / hapus / jadikan foto utama).
+class _PhotoSection extends StatelessWidget {
+  final List<String> urls;
+  final Color color;
+  final VoidCallback onManage;
+  const _PhotoSection({
+    required this.urls,
+    required this.color,
+    required this.onManage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.divider),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.photo_library_rounded, size: 18, color: color),
+              const SizedBox(width: 8),
+              const Text('Foto Usaha',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('${urls.length}/10',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: color)),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: onManage,
+                icon: const Icon(Icons.tune_rounded, size: 17),
+                label: const Text('Kelola'),
+                style: TextButton.styleFrom(foregroundColor: color),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: urls.isEmpty
+                ? GestureDetector(
+                    onTap: onManage,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(Icons.add_a_photo_rounded, color: color),
+                          const SizedBox(height: 6),
+                          Text('Belum ada foto. Ketuk untuk menambah.',
+                              style: Theme.of(context).textTheme.bodyMedium),
+                        ],
+                      ),
+                    ),
+                  )
+                : SizedBox(
+                    height: 84,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: urls.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, i) => GestureDetector(
+                        onTap: onManage,
+                        child: Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.network(
+                                urls[i],
+                                width: 84,
+                                height: 84,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 84,
+                                  height: 84,
+                                  color: AppColors.dotInactive
+                                      .withValues(alpha: 0.3),
+                                  child: const Icon(
+                                      Icons.broken_image_outlined,
+                                      size: 20,
+                                      color: AppColors.textSecondary),
+                                ),
+                              ),
+                            ),
+                            if (i == 0)
+                              Positioned(
+                                left: 5,
+                                bottom: 5,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black54,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: const Text('Utama',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

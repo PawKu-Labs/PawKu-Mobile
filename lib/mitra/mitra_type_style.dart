@@ -50,13 +50,16 @@ class MitraTypeInfo {
       '$label kamu aktif dan sudah tampil di pencarian pemilik kucing';
 }
 
+// Warna identitas tiap jenis mitra diambil dari palet tema yang sama
+// (oranye, hijau, cokelat, biru) supaya tetap selaras dengan brand Pawku.
+
 const _shop = MitraTypeInfo(
   code: 'PAW_SHOP',
   label: 'Pet Shop',
   brand: 'PAW SHOP',
   icon: Icons.storefront_rounded,
-  color: AppColors.petshop,
-  soft: AppColors.petshopSoft,
+  color: AppColors.primary,
+  soft: AppColors.primarySoft,
   presets: [
     'Grooming',
     'Mandi',
@@ -72,8 +75,8 @@ const _health = MitraTypeInfo(
   label: 'Klinik',
   brand: 'PAW HEALTH',
   icon: Icons.medical_services_rounded,
-  color: AppColors.vaccine,
-  soft: AppColors.vaccineSoft,
+  color: AppColors.success,
+  soft: AppColors.successSoft,
   presets: [
     'Konsultasi',
     'Vaksinasi',
@@ -89,8 +92,8 @@ const _hotel = MitraTypeInfo(
   label: 'Hotel Kucing',
   brand: 'PAW HOTEL',
   icon: Icons.hotel_rounded,
-  color: AppColors.booking,
-  soft: AppColors.bookingSoft,
+  color: AppColors.mitraHotel,
+  soft: AppColors.mitraHotelSoft,
   presets: [
     'Hotel Standard',
     'Hotel Premium',
@@ -107,8 +110,8 @@ const _grooming = MitraTypeInfo(
   label: 'Pet Grooming',
   brand: 'PAW GROOMING',
   icon: Icons.bathtub_rounded,
-  color: AppColors.bathing,
-  soft: AppColors.bathingSoft,
+  color: AppColors.info,
+  soft: AppColors.infoSoft,
   presets: [
     'Grooming Basic',
     'Grooming Premium',
@@ -144,3 +147,19 @@ String formatRupiah(double value) {
   }
   return 'Rp $buf';
 }
+
+/// Pilihan kelas kamar hotel (opsional) di form layanan.
+const kRoomClassPresets = ['Standard', 'Deluxe', 'VIP'];
+
+/// Fasilitas kamar hotel yang bisa dicentang Mitra.
+const kHotelFacilityPresets = [
+  'AC',
+  'Kasur / bed',
+  'Kandang / kennel',
+  'Tempat bermain',
+  'Pohon cakar',
+  'CCTV',
+  'Makanan termasuk',
+  'Litter box',
+  'Jendela',
+];
