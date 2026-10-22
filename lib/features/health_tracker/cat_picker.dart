@@ -73,7 +73,8 @@ Future<Cat?> showCatPicker(BuildContext context, List<Cat> cats) async {
                               Text(c.name,
                                   style: const TextStyle(
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 15)),
+                                      fontSize: 15,
+                                      color: AppColors.textPrimary)),
                               const SizedBox(height: 2),
                               Text(
                                 '${c.breed ?? 'Ras tidak diketahui'} • ${c.ageLabel}',

@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 import 'package:pawku/mitra/services/geocoding_service.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -18,6 +19,10 @@ String _capitalize(String s) =>
 ///   terisi otomatis.
 /// - Ketik alamat -> peta ikut bergeser ke alamat tersebut.
 /// Tidak ada nomor telepon.
+///
+/// Warna UI (tombol, pin, fokus input) memakai AppColors.primary supaya
+/// sama dengan dashboard mitra. Warna jenis mitra hanya dipakai pada chip
+/// di header, diambil dari mitraTypeInfo().
 class EditPetshopProfileScreen extends StatefulWidget {
   final Petshop petshop;
   const EditPetshopProfileScreen({super.key, required this.petshop});
@@ -233,8 +238,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
   // UI
   // ---------------------------------------------------------------
   InputDecoration _decoration(
-    String label,
-    Color accent, {
+    String label, {
     String? hint,
     IconData? icon,
     Widget? suffix,
@@ -248,9 +252,13 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
       prefixIcon: icon == null ? null : Icon(icon, size: 20),
       suffixIcon: suffix,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.dotInactive),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: accent, width: 1.6),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.6),
       ),
     );
   }
@@ -263,11 +271,12 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
             fontWeight: FontWeight.w800,
             fontSize: 12.5,
             letterSpacing: 0.4,
+            color: AppColors.textPrimary,
           ),
         ),
       );
 
-  Widget _buildHeader(MitraType t) {
+  Widget _buildHeader(MitraTypeInfo info) {
     final p = widget.petshop;
     final imageUrl = p.logoUrl ??
         p.displayImageUrl ??
@@ -284,10 +293,10 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
         children: [
           CircleAvatar(
             radius: 30,
-            backgroundColor: t.colorSoft,
+            backgroundColor: info.soft,
             backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
             child: imageUrl == null
-                ? Icon(t.icon, color: t.color, size: 26)
+                ? Icon(info.icon, color: info.color, size: 26)
                 : null,
           ),
           const SizedBox(width: 14),
@@ -300,27 +309,30 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 16.5),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16.5,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
-                    color: t.colorSoft,
+                    color: info.soft,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(t.icon, size: 13, color: t.color),
+                      Icon(info.icon, size: 13, color: info.color),
                       const SizedBox(width: 5),
                       Text(
-                        t.label,
+                        info.label,
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: t.color,
+                          color: info.color,
                         ),
                       ),
                     ],
@@ -334,7 +346,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
     );
   }
 
-  Widget _buildPin(Color accent) {
+  Widget _buildPin() {
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -343,7 +355,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
           width: _moving ? 6 : 10,
           height: _moving ? 3 : 4,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.25),
+            color: AppColors.brown.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(10),
           ),
         ),
@@ -352,7 +364,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
           duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
           padding: EdgeInsets.only(bottom: _moving ? 70 : 46),
-          child: Icon(Icons.location_on, size: 46, color: accent),
+          child: const Icon(Icons.location_on,
+              size: 46, color: AppColors.primary),
         ),
       ],
     );
@@ -375,7 +388,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
     );
   }
 
-  Widget _buildMap(Color accent) {
+  Widget _buildMap() {
     return Listener(
       // Saat jari menyentuh peta, halaman berhenti scroll supaya peta
       // bisa digeser ke segala arah.
@@ -421,7 +434,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
               ),
               // Pin tetap di tengah
               Positioned.fill(
-                child: IgnorePointer(child: Center(child: _buildPin(accent))),
+                child: IgnorePointer(child: Center(child: _buildPin())),
               ),
               // Petunjuk
               Positioned(
@@ -436,7 +449,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
+                          color: AppColors.brown.withValues(alpha: 0.14),
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -445,16 +458,17 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.open_with_rounded, size: 14, color: accent),
+                        const Icon(Icons.open_with_rounded,
+                            size: 14, color: AppColors.primary),
                         const SizedBox(width: 5),
                         Text(
                           _moving
                               ? 'Lepas untuk mencari alamat'
                               : 'Geser peta untuk memindah pin',
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: accent,
+                            color: AppColors.primary,
                           ),
                         ),
                       ],
@@ -509,15 +523,18 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
             Expanded(
               child: Text(
                 value,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
           ],
         ),
       );
 
-  Widget _buildLocationDetail(MitraType t) {
+  Widget _buildLocationDetail() {
     final place = _place;
     final village = place?.village;
     final district = place?.district;
@@ -557,11 +574,12 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(
-                  color: t.colorSoft,
+                decoration: const BoxDecoration(
+                  color: AppColors.primarySoft,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.place_rounded, color: t.color, size: 20),
+                child: const Icon(Icons.place_rounded,
+                    color: AppColors.primary, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -570,7 +588,9 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                   children: [
                     const Text('Keterangan lokasi',
                         style: TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 14.5)),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14.5,
+                            color: AppColors.textPrimary)),
                     const SizedBox(height: 1),
                     Text(status, style: Theme.of(context).textTheme.bodyMedium),
                   ],
@@ -580,7 +600,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                 const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: AppColors.primary),
                 ),
             ],
           ),
@@ -604,8 +625,9 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // t: teks per jenis mitra (label, hint). info: tampilan (ikon, warna).
     final t = MitraTypeX.fromCode(widget.petshop.mitraType);
-    final accent = t.color;
+    final info = mitraTypeInfo(widget.petshop.mitraType);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -614,7 +636,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
       ),
       bottomNavigationBar: _BottomActionBar(
         label: 'Simpan Perubahan',
-        color: accent,
+        color: AppColors.primary,
         loading: _isSaving,
         onPressed: _isSaving ? null : _save,
       ),
@@ -627,7 +649,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(t),
+              _buildHeader(info),
               const SizedBox(height: 24),
 
               _sectionTitle('INFORMASI USAHA'),
@@ -636,7 +658,6 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                 textCapitalization: TextCapitalization.words,
                 decoration: _decoration(
                   t.nameLabel,
-                  accent,
                   hint: t.nameHint,
                   icon: Icons.storefront_rounded,
                 ),
@@ -650,7 +671,6 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                 maxLines: 4,
                 decoration: _decoration(
                   'Deskripsi Singkat',
-                  accent,
                   hint: t.descHint,
                   icon: Icons.notes_rounded,
                 ),
@@ -667,7 +687,6 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                 onFieldSubmitted: (_) => _searchAddress(),
                 decoration: _decoration(
                   'Alamat Lengkap',
-                  accent,
                   icon: Icons.location_on_rounded,
                   suffix: _searching
                       ? const Padding(
@@ -675,12 +694,14 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                           child: SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: AppColors.primary),
                           ),
                         )
                       : IconButton(
                           tooltip: 'Cari di peta',
-                          icon: Icon(Icons.search_rounded, color: accent),
+                          icon: const Icon(Icons.search_rounded,
+                              color: AppColors.primary),
                           onPressed: _searchAddress,
                         ),
                 ),
@@ -693,7 +714,9 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                         'ringkas (jalan, kecamatan, kota) atau geser peta '
                         'manual.',
                         style: TextStyle(
-                            fontSize: 12, color: Colors.red, height: 1.35),
+                            fontSize: 12,
+                            color: AppColors.danger,
+                            height: 1.35),
                       )
                     : Text(
                         'Ketik alamat, peta ikut bergeser. Atau geser peta, '
@@ -701,9 +724,9 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
               ),
-              _buildMap(accent),
+              _buildMap(),
               const SizedBox(height: 14),
-              _buildLocationDetail(t),
+              _buildLocationDetail(),
             ],
           ),
         ),
@@ -734,7 +757,7 @@ class _BottomActionBar extends StatelessWidget {
         color: AppColors.surface,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: AppColors.brown.withValues(alpha: 0.07),
             blurRadius: 16,
             offset: const Offset(0, -4),
           ),

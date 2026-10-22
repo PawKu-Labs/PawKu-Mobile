@@ -23,13 +23,13 @@ class _CatListScreenState extends State<CatListScreen> {
   CatQuota? _quota;
   Object? _error;
 
+  /// Warna identitas tiap kucing (bergantian), semuanya dari palet tema.
   static const _accentColors = [
-    AppColors.weightAccent,
-    AppColors.bathing,
-    AppColors.vaccine,
-    AppColors.petshop,
-    AppColors.pregnancy,
-    AppColors.booking,
+    AppColors.primary,
+    AppColors.info,
+    AppColors.success,
+    AppColors.warning,
+    AppColors.mitraHotel,
   ];
 
   @override
@@ -160,7 +160,9 @@ class _CatListScreenState extends State<CatListScreen> {
           ),
         );
       }
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
     }
 
     if (cats.isEmpty) return _buildEmpty();
@@ -169,6 +171,7 @@ class _CatListScreenState extends State<CatListScreen> {
     final hasBanner = quota != null;
 
     return RefreshIndicator(
+      color: AppColors.primary,
       onRefresh: _loadCats,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -208,6 +211,8 @@ class _CatListScreenState extends State<CatListScreen> {
 }
 
 /// Ringkasan kuota: "1/2 kucing" untuk free, atau status premium.
+/// Premium memakai emas (sama dengan kartu langganan di Profil), batas
+/// tercapai memakai oranye supaya mengajak upgrade.
 class _QuotaBanner extends StatelessWidget {
   final CatQuota quota;
   final VoidCallback onTapFull;
@@ -219,8 +224,8 @@ class _QuotaBanner extends StatelessWidget {
     final limit = quota.limit;
     final full = !quota.canAdd;
     final color = quota.premium
-        ? AppColors.primary
-        : (full ? AppColors.warning : AppColors.textSecondary);
+        ? AppColors.warning
+        : (full ? AppColors.primary : AppColors.textSecondary);
 
     final String title;
     final String subtitle;
@@ -262,7 +267,7 @@ class _QuotaBanner extends StatelessWidget {
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 14.5,
-                    color: color,
+                    color: quota.premium ? AppColors.textPrimary : color,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -337,7 +342,10 @@ class _CatCard extends StatelessWidget {
                       Text(
                         cat.name,
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 16),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Container(
