@@ -4,13 +4,17 @@ import 'package:pawku/core/theme.dart';
 /// Gaya dan teks yang berbeda per jenis Mitra (kolom mitras.mitra_type).
 /// Satu tempat supaya home tab, tab layanan, dan form tambah layanan
 /// konsisten, dan menambah jenis baru cukup ubah file ini.
+///
+/// Catatan: [code] (PAW_SHOP, PAW_HEALTH, ...) harus tetap sama dengan isi
+/// database. Yang boleh diganti hanya nama tampilan seperti [label] dan [brand].
 class MitraTypeInfo {
   final String code;
 
-  /// "Pet Shop", "Klinik", "Hotel Kucing", "Pet Grooming"
+  /// Nama kategori yang tampil ke user:
+  /// "Paw Shop", "Paw Clinic", "Paw Hotel", "Paw Grooming"
   final String label;
 
-  /// "PAW SHOP", "PAW HEALTH", ...
+  /// "PAW SHOP", "PAW CLINIC", ...
   final String brand;
   final IconData icon;
   final Color color;
@@ -43,7 +47,7 @@ class MitraTypeInfo {
     this.capacityLabel = 'Kapasitas',
   });
 
-  /// Contoh: "Layanan baru untuk Pet Shop kamu"
+  /// Contoh: "Layanan baru untuk Paw Shop kamu"
   String get newServiceTitle => 'Layanan baru untuk $label kamu';
 
   String get activeMessage =>
@@ -55,7 +59,7 @@ class MitraTypeInfo {
 
 const _shop = MitraTypeInfo(
   code: 'PAW_SHOP',
-  label: 'Pet Shop',
+  label: 'Paw Shop',
   brand: 'PAW SHOP',
   icon: Icons.storefront_rounded,
   color: AppColors.primary,
@@ -72,8 +76,8 @@ const _shop = MitraTypeInfo(
 
 const _health = MitraTypeInfo(
   code: 'PAW_HEALTH',
-  label: 'Klinik',
-  brand: 'PAW HEALTH',
+  label: 'Paw Clinic',
+  brand: 'PAW CLINIC',
   icon: Icons.medical_services_rounded,
   color: AppColors.success,
   soft: AppColors.successSoft,
@@ -89,7 +93,7 @@ const _health = MitraTypeInfo(
 
 const _hotel = MitraTypeInfo(
   code: 'PAW_HOTEL',
-  label: 'Hotel Kucing',
+  label: 'Paw Hotel',
   brand: 'PAW HOTEL',
   icon: Icons.hotel_rounded,
   color: AppColors.mitraHotel,
@@ -107,7 +111,7 @@ const _hotel = MitraTypeInfo(
 
 const _grooming = MitraTypeInfo(
   code: 'PAW_GROOMING',
-  label: 'Pet Grooming',
+  label: 'Paw Grooming',
   brand: 'PAW GROOMING',
   icon: Icons.bathtub_rounded,
   color: AppColors.info,
@@ -122,7 +126,7 @@ const _grooming = MitraTypeInfo(
   manualHint: 'Misal: Perawatan Bulu Kusut',
 );
 
-/// Jenis tak dikenal jatuh ke Pet Shop (sama dengan default di database).
+/// Jenis tak dikenal jatuh ke Paw Shop (sama dengan default di database).
 MitraTypeInfo mitraTypeInfo(String? code) {
   switch (code) {
     case 'PAW_HEALTH':

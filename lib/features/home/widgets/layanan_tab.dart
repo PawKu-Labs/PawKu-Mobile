@@ -3,12 +3,16 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 
 class _LayananItem {
+  /// Kode kategori di database (mitras.mitra_type). Nama yang tampil ke user
+  /// boleh berubah, tapi kode ini harus tetap sama dengan isi database.
+  final String code;
   final String name;
   final String mitraType;
   final String description;
   final IconData icon;
   final Color color;
   const _LayananItem({
+    required this.code,
     required this.name,
     required this.mitraType,
     required this.description,
@@ -19,14 +23,7 @@ class _LayananItem {
 
 const _items = <_LayananItem>[
   _LayananItem(
-    name: 'Paw Health',
-    mitraType: 'Klinik hewan',
-    description:
-        'Booking pemeriksaan, vaksinasi, dan sterilisasi. Riwayat kesehatan kucing tercatat rapi.',
-    icon: Icons.medical_services_rounded,
-    color: AppColors.vaccine,
-  ),
-  _LayananItem(
+    code: 'PAW_SHOP',
     name: 'Paw Shop',
     mitraType: 'Pet shop',
     description:
@@ -35,6 +32,16 @@ const _items = <_LayananItem>[
     color: AppColors.petshop,
   ),
   _LayananItem(
+    code: 'PAW_HEALTH',
+    name: 'Paw Clinic',
+    mitraType: 'Klinik hewan',
+    description:
+        'Booking pemeriksaan, vaksinasi, dan sterilisasi. Riwayat kesehatan kucing tercatat rapi.',
+    icon: Icons.medical_services_rounded,
+    color: AppColors.vaccine,
+  ),
+  _LayananItem(
+    code: 'PAW_HOTEL',
     name: 'Paw Hotel',
     mitraType: 'Cat hotel (penitipan)',
     description:
@@ -43,6 +50,7 @@ const _items = <_LayananItem>[
     color: AppColors.booking,
   ),
   _LayananItem(
+    code: 'PAW_GROOMING',
     name: 'Paw Grooming',
     mitraType: 'Grooming',
     description:
@@ -55,11 +63,13 @@ const _items = <_LayananItem>[
 class LayananTab extends StatelessWidget {
   const LayananTab({super.key});
 
+  /// Buka daftar Mitra yang langsung terfilter ke kategori yang diketuk
+  /// (mis. Paw Clinic -> semua Mitra klinik).
   void _open(BuildContext context, _LayananItem item) {
-    // TODO: arahkan ke daftar mitra yang difilter sesuai item.mitraType.
-    // Sementara semuanya membuka daftar petshop.
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const PetshopListScreen()),
+      MaterialPageRoute(
+        builder: (_) => PetshopListScreen(initialType: item.code),
+      ),
     );
   }
 

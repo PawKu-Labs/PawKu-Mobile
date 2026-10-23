@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
@@ -562,9 +563,13 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
   }
 
+  /// Tampilan "tidak ada hasil". Dibungkus SingleChildScrollView supaya tidak
+  /// overflow saat keyboard terbuka: tinggi area daftar mengecil, dan kolom
+  /// ini sekarang bisa digulir alih-alih meluap.
   Widget _buildNoResult() {
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -588,11 +593,6 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
               'Coba ubah kata kunci, status, atau rentang tanggal',
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: _resetFilters,
-              child: const Text('Hapus semua filter'),
             ),
           ],
         ),
@@ -880,9 +880,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            );
+            return const Center(child: PawLoader(size: 28));
           }
           if (snapshot.hasError) {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));

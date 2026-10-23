@@ -2,17 +2,25 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
 import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
-/// FR-16: cari petshop, dengan filter kategori (Pet Shop, Klinik, Hotel,
-/// Grooming). Pencarian nama/alamat jalan di server, filter kategori
-/// dilakukan di aplikasi dari daftar yang sudah dimuat.
+/// FR-16: cari petshop, dengan filter kategori (Paw Shop, Paw Clinic,
+/// Paw Hotel, Paw Grooming). Pencarian nama/alamat jalan di server, filter
+/// kategori dilakukan di aplikasi dari daftar yang sudah dimuat.
+///
+/// Kalau [initialType] diisi (mis. dari tab Layanan), layar langsung terbuka
+/// dengan kategori itu terpilih.
 class PetshopListScreen extends StatefulWidget {
-  const PetshopListScreen({super.key});
+  /// Kode kategori (mitras.mitra_type) yang langsung dipilih, mis.
+  /// 'PAW_HEALTH'. Null atau kode tak dikenal = tampilkan semua.
+  final String? initialType;
+
+  const PetshopListScreen({super.key, this.initialType});
 
   @override
   State<PetshopListScreen> createState() => _PetshopListScreenState();
@@ -34,7 +42,13 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   Timer? _debounce;
 
   /// 'ALL' atau salah satu kode di [_typeCodes].
-  String _typeFilter = 'ALL';
+  late String _typeFilter;
+
+  /// Kunci tiap chip, dipakai untuk menggulung chip terpilih ke tengah layar
+  /// (penting kalau kategori awal ada di sisi kanan, mis. Paw Grooming).
+  final Map<String, GlobalKey> _chipKeys = {
+    for (final c in ['ALL', ..._typeCodes]) c: GlobalKey(),
+  };
 
   /// Id Mitra yang bisa menerima booking online (pemiliknya premium).
   /// Null = gagal dimuat -> jangan tampilkan label apa pun.
@@ -43,7 +57,10 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   @override
   void initState() {
     super.initState();
+    final t = widget.initialType;
+    _typeFilter = (t != null && _typeCodes.contains(t)) ? t : 'ALL';
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToChip());
   }
 
   @override
@@ -76,12 +93,33 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     _debounce = Timer(const Duration(milliseconds: 500), _load);
   }
 
+  void _selectType(String code) {
+    setState(() => _typeFilter = code);
+    _scrollToChip();
+  }
+
+  /// Gulung barisan chip supaya chip terpilih terlihat di tengah.
+  void _scrollToChip() {
+    final ctx = _chipKeys[_typeFilter]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0.5,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
   List<Petshop> _applyTypeFilter(List<Petshop> shops) {
     if (_typeFilter == 'ALL') return shops;
     return shops
         .where((s) => mitraTypeInfo(s.mitraType).code == _typeFilter)
         .toList();
   }
+
+  /// Judul layar mengikuti kategori yang sedang dipilih.
+  String get _title =>
+      _typeFilter == 'ALL' ? 'Cari Petshop' : mitraTypeInfo(_typeFilter).label;
 
   Widget _buildSearchField() {
     return Padding(
@@ -149,29 +187,33 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     );
   }
 
+  Widget _typeChip(String code) {
+    final info = mitraTypeInfo(code);
+    return _FilterChip(
+      key: _chipKeys[code],
+      label: info.label,
+      icon: info.icon,
+      selected: _typeFilter == code,
+      onTap: () => _selectType(code),
+    );
+  }
+
   Widget _buildCategoryChips() {
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+    // SingleChildScrollView + Row (bukan ListView) supaya semua chip
+    // langsung terbangun dan bisa digulung ke tengah lewat GlobalKey.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+      child: Row(
         children: [
           _FilterChip(
+            key: _chipKeys['ALL'],
             label: 'Semua',
             icon: Icons.apps_rounded,
             selected: _typeFilter == 'ALL',
-            onTap: () => setState(() => _typeFilter = 'ALL'),
+            onTap: () => _selectType('ALL'),
           ),
-          for (final code in _typeCodes)
-            Builder(builder: (_) {
-              final info = mitraTypeInfo(code);
-              return _FilterChip(
-                label: info.label,
-                icon: info.icon,
-                selected: _typeFilter == code,
-                onTap: () => setState(() => _typeFilter = code),
-              );
-            }),
+          for (final code in _typeCodes) _typeChip(code),
         ],
       ),
     );
@@ -185,14 +227,19 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
 
     final String title;
     final String subtitle;
-    if (searching || filtering) {
+    if (searching) {
       title = filtering
           ? '$typeLabel tidak ditemukan'
           : 'Petshop tidak ditemukan';
       subtitle = 'Coba kata kunci atau kategori lain';
+    } else if (filtering) {
+      title = 'Belum ada $typeLabel';
+      subtitle =
+          'Mitra baru perlu disetujui admin dulu\nsebelum muncul di sini';
     } else {
       title = 'Belum ada petshop terdaftar';
-      subtitle = 'Petshop baru perlu disetujui admin dulu\nsebelum muncul di sini';
+      subtitle =
+          'Petshop baru perlu disetujui admin dulu\nsebelum muncul di sini';
     }
 
     return Center(
@@ -226,7 +273,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
             if (filtering) ...[
               const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: () => setState(() => _typeFilter = 'ALL'),
+                onPressed: () => _selectType('ALL'),
                 child: const Text('Tampilkan semua'),
               ),
             ],
@@ -240,7 +287,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Cari Petshop')),
+      appBar: AppBar(title: Text(_title)),
       body: Column(
         children: [
           _buildSearchField(),
@@ -251,10 +298,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child:
-                        CircularProgressIndicator(color: AppColors.primary),
-                  );
+                  return const Center(child: PawLoader(size: 28));
                 }
                 if (snapshot.hasError) {
                   return Center(
@@ -300,6 +344,7 @@ class _FilterChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _FilterChip({
+    super.key,
     required this.label,
     required this.icon,
     required this.selected,
@@ -314,6 +359,7 @@ class _FilterChip extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
+          height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: selected ? AppColors.primary : AppColors.surface,
