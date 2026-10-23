@@ -122,6 +122,11 @@ class HomeTabState extends State<HomeTab> {
     _loadData();
   }
 
+  /// Buka daftar Mitra langsung terfilter ke satu kategori
+  /// (PAW_SHOP, PAW_HEALTH, PAW_GROOMING, PAW_HOTEL).
+  void _openCategory(String code) =>
+      _go(PetshopListScreen(initialType: code));
+
   /// Daftar usaha lain: langsung ke wizard (alamat tidak disalin, jam bisa).
   Future<void> _registerAnotherMitra(List<Petshop> mitras) async {
     await Navigator.of(context).push(
@@ -169,14 +174,10 @@ class HomeTabState extends State<HomeTab> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => MenuScreen(
-          onShop: widget.onOpenMitraTab ??
-              () => _go(const PetshopListScreen()),
-          onClinic: widget.onOpenMitraTab ??
-              () => _go(const PetshopListScreen()),
-          onGrooming: widget.onOpenMitraTab ??
-              () => _go(const PetshopListScreen()),
-          onHotel: widget.onOpenMitraTab ??
-              () => _go(const PetshopListScreen()),
+          onShop: () => _openCategory('PAW_SHOP'),
+          onClinic: () => _openCategory('PAW_HEALTH'),
+          onGrooming: () => _openCategory('PAW_GROOMING'),
+          onHotel: () => _openCategory('PAW_HOTEL'),
           onBath: widget.onOpenScheduleTab,
           onWeight: () => _withCat(activeCat, (c) => WeightScreen(cat: c)),
           onVaccine: () => _withCat(activeCat, (c) => VaccineScreen(cat: c)),
@@ -252,15 +253,13 @@ class HomeTabState extends State<HomeTab> {
               ),
               // Kategori: PawShop, PawClinic, PawGrooming, PawHotel,
               // lalu Mandi, Berat, Booking, Lainnya (menu lengkap).
+              // Empat kategori pertama langsung membuka daftar Mitra
+              // yang sudah terfilter (tanpa pilih layanan lagi).
               PawHomeCategories(
-                onShop: widget.onOpenMitraTab ??
-                    () => _go(const PetshopListScreen()),
-                onClinic: widget.onOpenMitraTab ??
-                    () => _go(const PetshopListScreen()),
-                onGrooming: widget.onOpenMitraTab ??
-                    () => _go(const PetshopListScreen()),
-                onHotel: widget.onOpenMitraTab ??
-                    () => _go(const PetshopListScreen()),
+                onShop: () => _openCategory('PAW_SHOP'),
+                onClinic: () => _openCategory('PAW_HEALTH'),
+                onGrooming: () => _openCategory('PAW_GROOMING'),
+                onHotel: () => _openCategory('PAW_HOTEL'),
                 onBath: widget.onOpenScheduleTab,
                 onWeight: () =>
                     _withCat(activeCat, (c) => WeightScreen(cat: c)),

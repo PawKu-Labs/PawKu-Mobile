@@ -14,7 +14,7 @@ import 'package:pawku/mitra/mitra_type_style.dart';
 /// kategori dilakukan di aplikasi dari daftar yang sudah dimuat.
 ///
 /// Kalau [initialType] diisi (mis. dari tab Layanan), layar langsung terbuka
-/// dengan kategori itu terpilih.
+/// dengan kategori itu terpilih dan terkunci (chip kategori disembunyikan).
 class PetshopListScreen extends StatefulWidget {
   /// Kode kategori (mitras.mitra_type) yang langsung dipilih, mis.
   /// 'PAW_HEALTH'. Null atau kode tak dikenal = tampilkan semua.
@@ -53,6 +53,11 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   /// Id Mitra yang bisa menerima booking online (pemiliknya premium).
   /// Null = gagal dimuat -> jangan tampilkan label apa pun.
   Set<String>? _enabledIds;
+
+  /// True kalau layar dibuka dari kategori tertentu (Layanan/Menu).
+  /// Chip disembunyikan dan filter tidak bisa diganti.
+  bool get _locked =>
+      widget.initialType != null && _typeCodes.contains(widget.initialType);
 
   @override
   void initState() {
@@ -270,7 +275,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
-            if (filtering) ...[
+            if (filtering && !_locked) ...[
               const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () => _selectType('ALL'),
@@ -286,13 +291,19 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text(_title)),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(_title),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
       body: Column(
         children: [
           _buildSearchField(),
           const SizedBox(height: 6),
-          _buildCategoryChips(),
+          if (!_locked) _buildCategoryChips(),
           Expanded(
             child: FutureBuilder<List<Petshop>>(
               future: _future,
@@ -409,6 +420,7 @@ class _PetshopCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.divider),
         boxShadow: [
           BoxShadow(
             color: AppColors.brown.withValues(alpha: 0.07),
