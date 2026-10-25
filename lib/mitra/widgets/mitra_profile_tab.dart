@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/supabase_client.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/edit_petshop_profile_screen.dart';
 import 'package:pawku/mitra/edit_operating_hours_screen.dart';
@@ -55,19 +56,19 @@ class MitraProfileTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Nama & ikon jenis usaha (Pet Shop / Klinik / Hotel / Grooming)
+    // Nama, ikon, dan warna jenis usaha (Shop / Clinic / Hotel / Grooming)
     final info = mitraTypeInfo(petshop.mitraType);
     // Foto toko: logo dulu, lalu foto galeri pertama, lalu photo_url lama.
     final image = petshop.displayImageUrl;
     final hasAddress = petshop.address != null && petshop.address!.isNotEmpty;
 
-    const frameSize = 112.0;
+    const frameSize = 96.0;
 
     final fallback = Container(
       width: frameSize,
       height: frameSize,
-      color: AppColors.primarySoft,
-      child: Icon(info.icon, size: 42, color: AppColors.primary),
+      color: info.soft,
+      child: Icon(info.icon, size: 42, color: info.color),
     );
 
     return ListView(
@@ -75,179 +76,194 @@ class MitraProfileTab extends StatelessWidget {
       // navigasi bawah yang melayang.
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
       children: [
+        // ---- Kartu identitas usaha ----
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 22),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: AppColors.divider),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: info.color.withValues(alpha: 0.25)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 18,
+                color: info.color.withValues(alpha: 0.16),
+                blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
           child: Column(
             children: [
-              // Foto toko dalam bingkai
-              Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.10),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: SizedBox(
-                    width: frameSize,
-                    height: frameSize,
-                    child: image != null
-                        ? Image.network(
-                            image,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => fallback,
-                            loadingBuilder: (context, child, progress) {
-                              if (progress == null) return child;
-                              return Container(
-                                color: AppColors.primarySoft,
-                                child: const Center(
-                                  child: SizedBox(
-                                    width: 22,
-                                    height: 22,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  ),
-                                ),
-                              );
-                            },
-                          )
-                        : fallback,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                petshop.name,
-                style: Theme.of(context).textTheme.headlineSmall,
-                textAlign: TextAlign.center,
-              ),
-              if (hasAddress) ...[
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Icon(Icons.location_on_outlined,
-                          size: 15, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        petshop.address!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium,
+              // Banner warna jenis usaha + foto yang menumpang di tepinya
+              Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(27)),
+                    child: Container(
+                      height: 92,
+                      width: double.infinity,
+                      decoration: BoxDecoration(gradient: info.strongGradient),
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            right: -24,
+                            top: -34,
+                            child: Container(
+                              width: 120,
+                              height: 120,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: -18,
+                            bottom: -46,
+                            child: Container(
+                              width: 100,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white.withValues(alpha: 0.10),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                  Positioned(
+                    bottom: -frameSize / 2,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: SizedBox(
+                          width: frameSize,
+                          height: frameSize,
+                          child: image != null
+                              ? Image.network(
+                                  image,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => fallback,
+                                  loadingBuilder: (context, child, progress) {
+                                    if (progress == null) return child;
+                                    return Container(
+                                      color: info.soft,
+                                      child: Center(
+                                        child: PawLoader(
+                                            size: 14, color: info.color),
+                                      ),
+                                    );
+                                  },
+                                )
+                              : fallback,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              // Ruang untuk bagian foto yang menjorok ke bawah banner
+              const SizedBox(height: frameSize / 2 + 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  petshop.name,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                  textAlign: TextAlign.center,
                 ),
-              ],
-              const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 12),
+              // Jenis usaha + status, sejajar dan seragam
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  // Jenis usaha (netral)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.background,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(info.icon,
-                            size: 14, color: AppColors.textSecondary),
-                        const SizedBox(width: 6),
-                        Text(
-                          info.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
+                  _StatusChip(
+                    icon: info.icon,
+                    text: info.label,
+                    color: info.deep,
+                    background: info.soft,
                   ),
-                  // Status aktif
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.success.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: AppColors.success,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          'Aktif',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.success,
-                          ),
-                        ),
-                      ],
-                    ),
+                  const _StatusChip(
+                    dot: true,
+                    text: 'Aktif',
+                    color: AppColors.success,
+                    background: AppColors.successSoft,
                   ),
                 ],
               ),
+              if (hasAddress) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: info.soft.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.location_on_rounded,
+                            size: 18, color: info.deep),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            petshop.address!,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: AppColors.textPrimary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
             ],
           ),
         ),
         const SizedBox(height: 16),
         _PhotoSection(
           urls: petshop.galleryPhotoUrls,
-          color: info.color,
+          info: info,
           onManage: () => _openPhotos(context),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 26),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 12),
+          child: Text('Kelola usaha',
+              style: Theme.of(context).textTheme.titleMedium),
+        ),
         _ProfileTile(
           icon: Icons.edit_rounded,
-          iconColor: AppColors.booking,
-          iconSoft: AppColors.bookingSoft,
+          iconColor: info.deep,
+          iconSoft: info.soft,
+          accent: info.color,
           title: 'Edit Profil Toko',
           subtitle: 'Nama, deskripsi, aturan & lokasi',
           onTap: () async {
@@ -262,8 +278,9 @@ class MitraProfileTab extends StatelessWidget {
         const SizedBox(height: 12),
         _ProfileTile(
           icon: Icons.schedule_rounded,
-          iconColor: AppColors.feeding,
-          iconSoft: AppColors.feedingSoft,
+          iconColor: info.deep,
+          iconSoft: info.soft,
+          accent: info.color,
           title: 'Jam Operasional',
           subtitle: 'Atur kapan tokomu buka & tutup',
           onTap: () async {
@@ -280,6 +297,7 @@ class MitraProfileTab extends StatelessWidget {
           icon: Icons.logout_rounded,
           iconColor: AppColors.danger,
           iconSoft: AppColors.danger.withValues(alpha: 0.1),
+          accent: AppColors.danger,
           title: 'Keluar',
           titleColor: AppColors.danger,
           onTap: () => _handleLogout(context),
@@ -293,26 +311,27 @@ class MitraProfileTab extends StatelessWidget {
 /// Kelola (tambah / hapus / jadikan foto utama).
 class _PhotoSection extends StatelessWidget {
   final List<String> urls;
-  final Color color;
+  final MitraTypeInfo info;
   final VoidCallback onManage;
   const _PhotoSection({
     required this.urls,
-    required this.color,
+    required this.info,
     required this.onManage,
   });
 
   @override
   Widget build(BuildContext context) {
+    final color = info.color;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 16),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: color.withValues(alpha: 0.07),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -323,7 +342,7 @@ class _PhotoSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.photo_library_rounded, size: 18, color: color),
+              Icon(Icons.photo_library_rounded, size: 18, color: info.deep),
               const SizedBox(width: 8),
               const Text('Foto Usaha',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
@@ -332,21 +351,21 @@ class _PhotoSection extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: info.soft,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text('${urls.length}/10',
                     style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: color)),
+                        color: info.deep)),
               ),
               const Spacer(),
               TextButton.icon(
                 onPressed: onManage,
                 icon: const Icon(Icons.tune_rounded, size: 17),
                 label: const Text('Kelola'),
-                style: TextButton.styleFrom(foregroundColor: color),
+                style: TextButton.styleFrom(foregroundColor: info.deep),
               ),
             ],
           ),
@@ -360,7 +379,7 @@ class _PhotoSection extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.08),
+                        color: info.soft,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Column(
@@ -393,12 +412,9 @@ class _PhotoSection extends StatelessWidget {
                                 errorBuilder: (_, __, ___) => Container(
                                   width: 84,
                                   height: 84,
-                                  color: AppColors.dotInactive
-                                      .withValues(alpha: 0.3),
-                                  child: const Icon(
-                                      Icons.broken_image_outlined,
-                                      size: 20,
-                                      color: AppColors.textSecondary),
+                                  color: info.soft,
+                                  child: Icon(Icons.broken_image_outlined,
+                                      size: 20, color: info.color),
                                 ),
                               ),
                             ),
@@ -436,6 +452,7 @@ class _ProfileTile extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final Color iconSoft;
+  final Color accent;
   final String title;
   final String? subtitle;
   final Color? titleColor;
@@ -445,6 +462,7 @@ class _ProfileTile extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.iconSoft,
+    required this.accent,
     required this.title,
     this.subtitle,
     this.titleColor,
@@ -463,9 +481,10 @@ class _ProfileTile extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: accent.withValues(alpha: 0.18)),
             boxShadow: [
               BoxShadow(
-                color: iconColor.withValues(alpha: 0.06),
+                color: accent.withValues(alpha: 0.08),
                 blurRadius: 12,
                 offset: const Offset(0, 4),
               ),
@@ -489,7 +508,7 @@ class _ProfileTile extends StatelessWidget {
                   children: [
                     Text(title,
                         style: TextStyle(
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                             fontSize: 14,
                             color: titleColor)),
                     if (subtitle != null)
@@ -499,11 +518,58 @@ class _ProfileTile extends StatelessWidget {
                 ),
               ),
               if (titleColor == null)
-                const Icon(Icons.chevron_right_rounded,
-                    color: AppColors.textSecondary),
+                Icon(Icons.chevron_right_rounded, color: accent),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Chip kecil seragam untuk jenis usaha dan status di kartu profil.
+class _StatusChip extends StatelessWidget {
+  final IconData? icon;
+  final bool dot;
+  final String text;
+  final Color color;
+  final Color background;
+  const _StatusChip({
+    this.icon,
+    this.dot = false,
+    required this.text,
+    required this.color,
+    required this.background,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) Icon(icon, size: 14, color: color),
+          if (dot)
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+          ),
+        ],
       ),
     );
   }

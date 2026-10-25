@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -145,6 +146,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
 
   Future<void> _openTileMenu(int index) async {
     final p = _gallery[index];
+    final info = _info;
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -167,8 +169,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.zoom_in_rounded,
-                    color: AppColors.primary),
+                leading: Icon(Icons.zoom_in_rounded, color: info.deep),
                 title: const Text('Lihat foto'),
                 onTap: () => Navigator.pop(ctx, 'view'),
               ),
@@ -305,7 +306,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
             _SectionCard(
               title: 'Logo',
               trailing: 'Opsional',
-              color: info.color,
+              info: info,
               child: Row(
                 children: [
                   Container(
@@ -315,7 +316,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
                       shape: BoxShape.circle,
                       color: info.soft,
                       border: Border.all(
-                          color: info.color.withValues(alpha: 0.35), width: 2),
+                          color: info.color.withValues(alpha: 0.5), width: 2),
                       image: _logoFile != null
                           ? DecorationImage(
                               image: FileImage(_logoFile!), fit: BoxFit.cover)
@@ -337,6 +338,10 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
                       children: [
                         OutlinedButton.icon(
                           onPressed: _saving ? null : _pickLogo,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: info.deep,
+                            side: BorderSide(color: info.color),
+                          ),
                           icon: const Icon(Icons.image_outlined, size: 18),
                           label: Text(_logoFile == null && _logoUrl == null
                               ? 'Pilih logo'
@@ -361,7 +366,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
             _SectionCard(
               title: 'Foto Usaha',
               trailing: '${_gallery.length}/$_kMaxPhotos',
-              color: info.color,
+              info: info,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -403,17 +408,22 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
           ),
           child: SizedBox(
             width: double.infinity,
+            height: 52,
             child: ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: info.color),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: info.color,
+                foregroundColor: info.onColor,
+                disabledBackgroundColor: info.color.withValues(alpha: 0.5),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
               onPressed: (_saving || !_dirty) ? null : _save,
               child: _saving
-                  ? const SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Simpan Perubahan'),
+                  ? PawLoader(size: 14, color: info.onColor)
+                  : const Text('Simpan Perubahan',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ),
         ),
@@ -503,16 +513,16 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
         decoration: BoxDecoration(
           color: info.soft,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: info.color.withValues(alpha: 0.35)),
+          border: Border.all(color: info.color.withValues(alpha: 0.5)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_a_photo_rounded, color: info.color),
+            Icon(Icons.add_a_photo_rounded, color: info.deep),
             const SizedBox(height: 6),
             Text('Tambah',
                 style: TextStyle(
-                    color: info.color,
+                    color: info.deep,
                     fontSize: 12,
                     fontWeight: FontWeight.w700)),
           ],
@@ -525,12 +535,12 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
 class _SectionCard extends StatelessWidget {
   final String title;
   final String trailing;
-  final Color color;
+  final MitraTypeInfo info;
   final Widget child;
   const _SectionCard({
     required this.title,
     required this.trailing,
-    required this.color,
+    required this.info,
     required this.child,
   });
 
@@ -542,9 +552,10 @@ class _SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: info.color.withValues(alpha: 0.2)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: info.color.withValues(alpha: 0.07),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -564,14 +575,14 @@ class _SectionCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
+                  color: info.soft,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(trailing,
                     style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 11.5,
-                        color: color)),
+                        color: info.deep)),
               ),
             ],
           ),

@@ -1,13 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
 /// FR-23: jadwal layanan. Satu jadwal = tanggal + rentang jam + kuota,
 /// misalnya 13:30 - 17:30 dengan kuota 4 pelanggan.
+///
+/// [mitraType] (mitras.mitra_type) menentukan warna layar: kuning / pink /
+/// ungu / biru, sama dengan kartu di tab Layanan. Kirim
+/// `mitraType: petshop.mitraType` dari layar yang membukanya.
 class ManageSlotsScreen extends StatefulWidget {
   final PetshopService service;
-  const ManageSlotsScreen({super.key, required this.service});
+  final String mitraType;
+  const ManageSlotsScreen({
+    super.key,
+    required this.service,
+    this.mitraType = 'PAW_SHOP',
+  });
 
   @override
   State<ManageSlotsScreen> createState() => _ManageSlotsScreenState();
@@ -16,6 +27,8 @@ class ManageSlotsScreen extends StatefulWidget {
 class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
   final _service = MitraService();
   late Future<List<ServiceSlot>> _future;
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.mitraType);
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -109,6 +122,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
       return;
     }
 
+    final info = _info;
     final choice = await showModalBottomSheet<Object>(
       context: context,
       isScrollControlled: true,
@@ -120,118 +134,118 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.dotInactive,
-                    borderRadius: BorderRadius.circular(4),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.dotInactive,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text('Tambah Jadwal',
-                  style: Theme.of(ctx).textTheme.headlineSmall),
-              const SizedBox(height: 4),
-              Text(
-                'Pakai lagi jadwal sebelumnya, tinggal pilih tanggalnya.',
-                style: Theme.of(ctx).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 14),
-              ...templates.map(
-                (t) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
+                const SizedBox(height: 16),
+                Text('Tambah Jadwal',
+                    style: Theme.of(ctx).textTheme.headlineSmall),
+                const SizedBox(height: 4),
+                Text(
+                  'Pakai lagi jadwal sebelumnya, tinggal pilih tanggalnya.',
+                  style: Theme.of(ctx).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 14),
+                ...templates.map(
+                  (t) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: info.soft,
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => Navigator.pop(ctx, t),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 12),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.content_copy_rounded,
-                                size: 20, color: AppColors.primary),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(t.label,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14.5)),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Kuota ${t.maxCapacity} • '
-                                    'terakhir ${_shortDate(t.lastDate)}',
-                                    style:
-                                        Theme.of(ctx).textTheme.bodyMedium,
-                                  ),
-                                ],
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.pop(ctx, t),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          child: Row(
+                            children: [
+                              Icon(Icons.content_copy_rounded,
+                                  size: 20, color: info.deep),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(t.label,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14.5)),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Kuota ${t.maxCapacity} • '
+                                      'terakhir ${_shortDate(t.lastDate)}',
+                                      style:
+                                          Theme.of(ctx).textTheme.bodyMedium,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const Icon(Icons.chevron_right_rounded,
-                                color: AppColors.textSecondary),
-                          ],
+                              const Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.textSecondary),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => Navigator.pop(ctx, 'manual'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.divider),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.edit_calendar_rounded,
-                            size: 20, color: AppColors.textSecondary),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Atur manual',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14.5)),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Tentukan sendiri tanggal, jam mulai, jam selesai, dan kuota',
-                                style: Theme.of(ctx).textTheme.bodyMedium,
-                              ),
-                            ],
+                const SizedBox(height: 4),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => Navigator.pop(ctx, 'manual'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.edit_calendar_rounded,
+                              size: 20, color: AppColors.textSecondary),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Atur manual',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Tentukan sendiri tanggal, jam mulai, jam selesai, dan kuota',
+                                  style: Theme.of(ctx).textTheme.bodyMedium,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded,
-                            color: AppColors.textSecondary),
-                      ],
+                          const Icon(Icons.chevron_right_rounded,
+                              color: AppColors.textSecondary),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -246,6 +260,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
 
   /// Salin jadwal lama ke satu atau beberapa tanggal baru.
   Future<void> _openCopyDialog(ScheduleTemplate t) async {
+    final info = _info;
     final today = _todayWib();
     final end = _parseTime(t.endTime);
     final selected = <DateTime>{};
@@ -289,11 +304,11 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
+                            color: info.soft,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.content_copy_rounded,
-                              color: AppColors.primary),
+                          child: Icon(Icons.content_copy_rounded,
+                              color: info.deep),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -307,18 +322,20 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
+                        color: info.soft,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.schedule_rounded,
-                              size: 18, color: AppColors.primary),
+                          Icon(Icons.schedule_rounded,
+                              size: 18, color: info.deep),
                           const SizedBox(width: 10),
                           Text(
                             '${t.label} • kuota ${t.maxCapacity}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 14),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: info.deep),
                           ),
                         ],
                       ),
@@ -337,8 +354,8 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                           label: Text(chipLabel(d),
                               style: const TextStyle(fontSize: 12)),
                           selected: selected.contains(d),
-                          selectedColor: AppColors.primarySoft,
-                          checkmarkColor: AppColors.primary,
+                          selectedColor: info.color.withValues(alpha: 0.25),
+                          checkmarkColor: info.deep,
                           onSelected: ended
                               ? null
                               : (v) => setDialog(() {
@@ -355,6 +372,8 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
+                        style:
+                            TextButton.styleFrom(foregroundColor: info.deep),
                         onPressed: () async {
                           final p = await showDatePicker(
                             context: ctx,
@@ -387,6 +406,10 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: info.color,
+                              foregroundColor: info.onColor,
+                            ),
                             onPressed: selected.isEmpty
                                 ? null
                                 : () => Navigator.pop(
@@ -421,6 +444,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
 
   /// Input manual: satu tanggal, jam mulai, jam selesai, dan kuota.
   Future<void> _openManualDialog() async {
+    final info = _info;
     final today = _todayWib();
     DateTime date = DateTime(today.year, today.month, today.day + 1);
     TimeOfDay start = const TimeOfDay(hour: 9, minute: 0);
@@ -456,11 +480,11 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
+                            color: info.soft,
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: const Icon(Icons.edit_calendar_rounded,
-                              color: AppColors.primary),
+                          child: Icon(Icons.edit_calendar_rounded,
+                              color: info.deep),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -474,6 +498,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                       icon: Icons.calendar_today_rounded,
                       label: 'Tanggal',
                       value: _dateLabel(date),
+                      info: info,
                       onTap: () async {
                         final p = await showDatePicker(
                           context: ctx,
@@ -495,6 +520,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                             icon: Icons.play_arrow_rounded,
                             label: 'Jam mulai',
                             value: _fmt(start),
+                            info: info,
                             onTap: () async {
                               final p = await _pickTime(ctx, start);
                               if (p != null) setDialog(() => start = p);
@@ -507,6 +533,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                             icon: Icons.stop_rounded,
                             label: 'Jam selesai',
                             value: _fmt(end),
+                            info: info,
                             onTap: () async {
                               final p = await _pickTime(ctx, end);
                               if (p != null) setDialog(() => end = p);
@@ -534,6 +561,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                           ),
                           _StepperButton(
                             icon: Icons.remove_rounded,
+                            info: info,
                             onTap: capacity > 1
                                 ? () => setDialog(() => capacity--)
                                 : null,
@@ -549,6 +577,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                           ),
                           _StepperButton(
                             icon: Icons.add_rounded,
+                            info: info,
                             onTap: () => setDialog(() => capacity++),
                           ),
                         ],
@@ -587,6 +616,10 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: info.color,
+                              foregroundColor: info.onColor,
+                            ),
                             onPressed:
                                 blocked ? null : () => Navigator.pop(ctx, true),
                             child: const Text('Simpan'),
@@ -661,19 +694,28 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final info = _info;
+
     return Scaffold(
-      appBar: AppBar(title: Text('Jadwal — ${widget.service.name}')),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: Text('Jadwal — ${widget.service.name}'),
+        backgroundColor: AppColors.background,
+        scrolledUnderElevation: 0,
+      ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
+        backgroundColor: info.color,
+        foregroundColor: info.onColor,
         onPressed: _openAddMenu,
         icon: const Icon(Icons.add),
-        label: const Text('Jadwal'),
+        label: const Text('Jadwal',
+            style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: FutureBuilder<List<ServiceSlot>>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(child: PawLoader(size: 26, color: info.color));
           }
           if (snapshot.hasError) {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -689,12 +731,12 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                     Container(
                       width: 88,
                       height: 88,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primarySoft,
+                      decoration: BoxDecoration(
+                        color: info.soft,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.event_available_rounded,
-                          size: 38, color: AppColors.primary),
+                      child: Icon(Icons.event_available_rounded,
+                          size: 38, color: info.color),
                     ),
                     const SizedBox(height: 18),
                     Text('Belum ada jadwal',
@@ -741,7 +783,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                             width: 4,
                             height: 16,
                             decoration: BoxDecoration(
-                              color: AppColors.primary,
+                              color: info.color,
                               borderRadius: BorderRadius.circular(4),
                             ),
                           ),
@@ -760,7 +802,7 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
 
                       final accent = closed
                           ? AppColors.textSecondary
-                          : (s.isFull ? AppColors.danger : AppColors.success);
+                          : (s.isFull ? AppColors.danger : info.deep);
 
                       final fill = s.isFull
                           ? 'Penuh (${s.bookedCount}/${s.maxCapacity})'
@@ -786,6 +828,8 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                              color: accent.withValues(alpha: 0.2)),
                           boxShadow: [
                             BoxShadow(
                               color: accent.withValues(alpha: 0.08),
@@ -801,7 +845,9 @@ class _ManageSlotsScreenState extends State<ManageSlotsScreen> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: accent.withValues(alpha: 0.12),
+                              color: closed || s.isFull
+                                  ? accent.withValues(alpha: 0.12)
+                                  : info.soft,
                               borderRadius: BorderRadius.circular(13),
                             ),
                             child: Icon(icon, color: accent, size: 20),
@@ -847,11 +893,13 @@ class _PickerTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final MitraTypeInfo info;
   final VoidCallback onTap;
   const _PickerTile({
     required this.icon,
     required this.label,
     required this.value,
+    required this.info,
     required this.onTap,
   });
 
@@ -863,13 +911,12 @@ class _PickerTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.background,
+          color: info.soft,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.divider),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: AppColors.textSecondary),
+            Icon(icon, size: 18, color: info.deep),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -926,8 +973,13 @@ class _InfoBox extends StatelessWidget {
 
 class _StepperButton extends StatelessWidget {
   final IconData icon;
+  final MitraTypeInfo info;
   final VoidCallback? onTap;
-  const _StepperButton({required this.icon, required this.onTap});
+  const _StepperButton({
+    required this.icon,
+    required this.info,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -942,14 +994,14 @@ class _StepperButton extends StatelessWidget {
           height: 30,
           decoration: BoxDecoration(
             color: enabled
-                ? AppColors.primarySoft
+                ? info.soft
                 : AppColors.dotInactive.withValues(alpha: 0.3),
             shape: BoxShape.circle,
           ),
           child: Icon(
             icon,
             size: 17,
-            color: enabled ? AppColors.primary : AppColors.textSecondary,
+            color: enabled ? info.deep : AppColors.textSecondary,
           ),
         ),
       ),

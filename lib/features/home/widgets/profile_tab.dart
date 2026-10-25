@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/cat_list_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/account/edit_profile_screen.dart';
+import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/settings_tab.dart';
 import 'package:pawku/features/premium/premium_entry.dart';
 
 /// Tab Profil: identitas akun, status langganan, pintasan data pribadi,
-/// dan Pengaturan.
+/// Mitra Saya, dan Pengaturan.
 class ProfileTab extends StatefulWidget {
   /// Dipanggil setelah profil berhasil diubah, supaya Beranda (yang
   /// menyapa pakai username) ikut menyegarkan diri.
@@ -91,6 +93,24 @@ class _ProfileTabState extends State<ProfileTab> {
         ),
       ),
     );
+  }
+
+  /// Buka tab Mitra (yang dulu di navigation) dari menu Profil. Isinya sama
+  /// persis: daftar usaha, buka dashboard, status pengajuan, daftar baru.
+  Future<void> _openMitra() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(title: const Text('Mitra')),
+          // Beranda ikut menyegarkan banner Mitra-nya setelah ada perubahan.
+          body: MitraTab(onChanged: () => widget.onChanged?.call()),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // Status mitra / premium bisa berubah selama di dalam, jadi segarkan.
+    setState(() => _profileFuture = _fetchData());
   }
 
   Future<void> _openPremium({
@@ -188,9 +208,7 @@ class _ProfileTabState extends State<ProfileTab> {
       future: _profileFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          );
+          return const Center(child: PawLoader(size: 26));
         }
         final profile = snapshot.data;
         final email = supabase.auth.currentUser?.email ?? '-';
@@ -235,6 +253,13 @@ class _ProfileTabState extends State<ProfileTab> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const PetshopListScreen()),
             ),
+          ),
+          _MenuItemData(
+            icon: Icons.store_mall_directory_outlined,
+            title: 'Mitra',
+            color: AppColors.primary,
+            soft: AppColors.primarySoft,
+            onTap: _openMitra,
           ),
           _MenuItemData(
             icon: Icons.history,

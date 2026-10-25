@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:pawku/core/theme.dart';
 
 /// Gaya dan teks yang berbeda per jenis Mitra (kolom mitras.mitra_type).
-/// Satu tempat supaya home tab, tab layanan, dan form tambah layanan
+/// Satu tempat supaya home tab, tab layanan, booking, profil, dan form
 /// konsisten, dan menambah jenis baru cukup ubah file ini.
+///
+/// Warna identitas disamakan dengan kartu di tab Layanan:
+/// Paw Shop kuning, Paw Clinic pink, Paw Hotel ungu, Paw Grooming biru.
 ///
 /// Catatan: [code] (PAW_SHOP, PAW_HEALTH, ...) harus tetap sama dengan isi
 /// database. Yang boleh diganti hanya nama tampilan seperti [label] dan [brand].
@@ -17,8 +19,19 @@ class MitraTypeInfo {
   /// "PAW SHOP", "PAW CLINIC", ...
   final String brand;
   final IconData icon;
+
+  /// Warna utama (ikon, tombol, aksen) -- sama dengan tab Layanan.
   final Color color;
+
+  /// Latar lembut untuk kotak ikon, chip, dan kartu info.
   final Color soft;
+
+  /// Versi lebih gelap dari [color] supaya teks tetap terbaca di latar putih
+  /// (kuning terang sulit dibaca kalau dipakai langsung sebagai teks).
+  final Color deep;
+
+  /// Warna teks/ikon di atas tombol berwarna [color].
+  final Color onColor;
 
   /// Preset nama layanan di form tambah layanan.
   final List<String> presets;
@@ -40,6 +53,8 @@ class MitraTypeInfo {
     required this.icon,
     required this.color,
     required this.soft,
+    required this.deep,
+    this.onColor = Colors.white,
     required this.presets,
     required this.manualHint,
     this.inServiceLabel = 'Sedang dilayani',
@@ -52,18 +67,33 @@ class MitraTypeInfo {
 
   String get activeMessage =>
       '$label kamu aktif dan sudah tampil di pencarian pemilik kucing';
+
+  /// Gradasi lembut untuk header kartu.
+  LinearGradient get softGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [soft, Colors.white],
+      );
+
+  /// Gradasi penuh untuk banner / tombol utama.
+  LinearGradient get strongGradient => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [color, Color.lerp(color, deep, 0.55)!],
+      );
 }
 
-// Warna identitas tiap jenis mitra diambil dari palet tema yang sama
-// (oranye, hijau, cokelat, biru) supaya tetap selaras dengan brand Pawku.
+// Warna di bawah diambil dari kartu tab Layanan.
 
 const _shop = MitraTypeInfo(
   code: 'PAW_SHOP',
   label: 'Paw Shop',
   brand: 'PAW SHOP',
   icon: Icons.storefront_rounded,
-  color: AppColors.primary,
-  soft: AppColors.primarySoft,
+  color: Color(0xFFFCB000),
+  soft: Color(0xFFFEF6DF),
+  deep: Color(0xFFB87800),
+  onColor: Color(0xFF5E2F20),
   presets: [
     'Grooming',
     'Mandi',
@@ -79,8 +109,9 @@ const _health = MitraTypeInfo(
   label: 'Paw Clinic',
   brand: 'PAW CLINIC',
   icon: Icons.medical_services_rounded,
-  color: AppColors.success,
-  soft: AppColors.successSoft,
+  color: Color(0xFFFC6888),
+  soft: Color(0xFFFFEDF1),
+  deep: Color(0xFFD63D63),
   presets: [
     'Konsultasi',
     'Vaksinasi',
@@ -96,8 +127,9 @@ const _hotel = MitraTypeInfo(
   label: 'Paw Hotel',
   brand: 'PAW HOTEL',
   icon: Icons.hotel_rounded,
-  color: AppColors.mitraHotel,
-  soft: AppColors.mitraHotelSoft,
+  color: Color(0xFFB084DC),
+  soft: Color(0xFFF6F0FA),
+  deep: Color(0xFF8452BF),
   presets: [
     'Hotel Standard',
     'Hotel Premium',
@@ -114,8 +146,9 @@ const _grooming = MitraTypeInfo(
   label: 'Paw Grooming',
   brand: 'PAW GROOMING',
   icon: Icons.bathtub_rounded,
-  color: AppColors.info,
-  soft: AppColors.infoSoft,
+  color: Color(0xFF4CC4F0),
+  soft: Color(0xFFEAF7FD),
+  deep: Color(0xFF1D96C4),
   presets: [
     'Grooming Basic',
     'Grooming Premium',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/create_mitra_wizard_screen.dart';
 import 'package:pawku/mitra/mitra_dashboard_screen.dart';
@@ -74,11 +75,14 @@ class _MitraTabState extends State<MitraTab> {
 
   @override
   Widget build(BuildContext context) {
+    // Jarak aman dari tombol navigasi HP (gesture bar / 3 tombol).
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+
     return FutureBuilder<List<Petshop>>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: PawLoader(size: 26));
         }
         if (snapshot.hasError) {
           return Center(
@@ -101,12 +105,14 @@ class _MitraTabState extends State<MitraTab> {
         final mitras = snapshot.data ?? const <Petshop>[];
 
         return RefreshIndicator(
+          color: AppColors.primary,
           onRefresh: () async => _load(),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+            physics: const AlwaysScrollableScrollPhysics(),
+            // Padding bawah = jarak nyaman + tinggi bar navigasi HP, supaya
+            // tombol terakhir tidak menempel / tertutup.
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 32 + bottomInset),
             children: [
-              Text('Mitra', style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 4),
               Text(
                 mitras.isEmpty
                     ? 'Kembangkan usahamu bersama PawKu'
@@ -123,20 +129,87 @@ class _MitraTabState extends State<MitraTab> {
                 const SizedBox(height: 16),
                 for (final m in mitras)
                   _MitraCard(mitra: m, onTap: () => _open(m)),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _register(mitras),
-                    icon: const Icon(Icons.add_business_rounded, size: 18),
-                    label: const Text('Daftarkan usaha lain'),
-                  ),
-                ),
+                const SizedBox(height: 8),
+                _AddMitraButton(onTap: () => _register(mitras)),
               ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// Tombol "Daftarkan usaha lain": penuh lebar, berwarna, dengan ikon di
+/// kotak lembut supaya lebih jelas daripada tombol outline polos.
+class _AddMitraButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _AddMitraButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primary, AppColors.primaryDark],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.28),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(Icons.add_business_rounded,
+                      color: Colors.white, size: 21),
+                ),
+                const SizedBox(width: 14),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Daftarkan usaha lain',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Satu akun bisa punya banyak usaha',
+                        style: TextStyle(color: Colors.white70, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -280,7 +353,7 @@ class _StatusSummary extends StatelessWidget {
     final menunggu = mitras.where((m) => m.status == 'pending').length;
     final ditolak = mitras.where((m) => m.status == 'rejected').length;
 
-    Widget chip(String text, int n, Color color) => Expanded(
+    Widget chip(String text, int n, Color color, IconData icon) => Expanded(
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
@@ -289,6 +362,8 @@ class _StatusSummary extends StatelessWidget {
             ),
             child: Column(
               children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(height: 4),
                 Text('$n',
                     style: TextStyle(
                         fontSize: 20,
@@ -307,11 +382,12 @@ class _StatusSummary extends StatelessWidget {
 
     return Row(
       children: [
-        chip('Aktif', aktif, AppColors.success),
+        chip('Aktif', aktif, AppColors.success, Icons.check_circle_rounded),
         const SizedBox(width: 10),
-        chip('Menunggu', menunggu, AppColors.warning),
+        chip('Menunggu', menunggu, AppColors.warning,
+            Icons.hourglass_top_rounded),
         const SizedBox(width: 10),
-        chip('Ditolak', ditolak, AppColors.danger),
+        chip('Ditolak', ditolak, AppColors.danger, Icons.cancel_rounded),
       ],
     );
   }
@@ -344,10 +420,11 @@ class _MitraCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: info.color.withValues(alpha: 0.28)),
         boxShadow: [
           BoxShadow(
-            color: info.color.withValues(alpha: 0.10),
+            color: info.color.withValues(alpha: 0.14),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -356,24 +433,32 @@ class _MitraCard extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: img != null
-                        ? Image.network(
-                            img,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _fallback(info),
-                          )
-                        : _fallback(info),
+                // Bingkai foto berwarna sesuai jenis usaha
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    gradient: info.strongGradient,
+                    borderRadius: BorderRadius.circular(19),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: img != null
+                          ? Image.network(
+                              img,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _fallback(info),
+                            )
+                          : _fallback(info),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -389,7 +474,7 @@ class _MitraCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 15),
+                                  fontWeight: FontWeight.w800, fontSize: 15),
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -411,16 +496,31 @@ class _MitraCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        info.label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: info.color,
+                      const SizedBox(height: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: info.soft,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(info.icon, size: 12, color: info.deep),
+                            const SizedBox(width: 4),
+                            Text(
+                              info.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: info.deep,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 5),
                       Text(hint,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -429,8 +529,7 @@ class _MitraCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                const Icon(Icons.chevron_right_rounded,
-                    color: AppColors.textSecondary),
+                Icon(Icons.chevron_right_rounded, color: info.color),
               ],
             ),
           ),
