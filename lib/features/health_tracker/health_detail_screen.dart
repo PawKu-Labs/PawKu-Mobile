@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/cat_form_screen.dart';
+import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
 import 'package:pawku/features/health_tracker/services/health_service.dart';
 import 'package:pawku/features/health_tracker/weight_screen.dart';
@@ -11,6 +13,11 @@ import 'package:pawku/features/health_tracker/pregnancy_screen.dart';
 
 /// Halaman pusat kesehatan per kucing — ringkasan + pintu masuk
 /// ke semua submodul kesehatan.
+///
+/// Data kucing (nama, ras, umur, foto) disimpan di state dan diambil ulang
+/// setiap: halaman dibuka, habis edit profil, balik dari submodul, data
+/// kucing berubah di tempat lain (CatService.catsVersion), dan saat halaman
+/// ditarik ke bawah. Jadi tidak lagi memegang objek kucing lama.
 ///
 /// Warna kategori sama dengan tab Jadwal:
 ///  Timbang -> info (biru), Vaksin -> success (hijau),
@@ -25,12 +32,27 @@ class HealthDetailScreen extends StatefulWidget {
 
 class _HealthDetailScreenState extends State<HealthDetailScreen> {
   final _service = HealthService();
+  final _catService = CatService();
   late Future<_Summary> _future;
+
+  /// Salinan kucing yang selalu diperbarui (bukan widget.cat yang statis).
+  late Cat _cat = widget.cat;
 
   @override
   void initState() {
     super.initState();
     _load();
+    CatService.catsVersion.addListener(_onCatsChanged);
+  }
+
+  @override
+  void dispose() {
+    CatService.catsVersion.removeListener(_onCatsChanged);
+    super.dispose();
+  }
+
+  void _onCatsChanged() {
+    if (mounted) _load();
   }
 
   void _load() {
@@ -39,10 +61,38 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
     });
   }
 
+  /// Dipakai tarik-untuk-memuat-ulang: tunggu sampai data baru selesai.
+  Future<void> _refresh() async {
+    final f = _fetch();
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {
+      // Error ditampilkan oleh FutureBuilder.
+    }
+  }
+
+  /// Ambil data kucing terbaru dari server. Kalau gagal, pakai yang ada.
+  Future<void> _reloadCat() async {
+    try {
+      final cats = await _catService.getMyCats();
+      for (final c in cats) {
+        if (c.id == _cat.id) {
+          _cat = c;
+          return;
+        }
+      }
+    } catch (_) {
+      // Tetap pakai data kucing yang sudah ada.
+    }
+  }
+
   Future<_Summary> _fetch() async {
-    final obesity = await _service.calculateObesity(widget.cat);
-    final upcoming = await _service.getUpcomingVaccine(widget.cat.id!);
-    final reminders = await _service.getReminders(widget.cat.id!);
+    // Kucing dulu, karena status obesitas dihitung dari umur & data kucing.
+    await _reloadCat();
+    final obesity = await _service.calculateObesity(_cat);
+    final upcoming = await _service.getUpcomingVaccine(_cat.id!);
+    final reminders = await _service.getReminders(_cat.id!);
     return _Summary(
       obesity: obesity,
       upcomingVaccine: upcoming,
@@ -53,16 +103,16 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
   Future<void> _go(Widget screen) async {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => screen));
-    _load(); // refresh ringkasan setelah balik
+    if (mounted) _load(); // refresh ringkasan setelah balik
   }
 
   Future<void> _openEdit() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CatFormScreen(existingCat: widget.cat),
+        builder: (_) => CatFormScreen(existingCat: _cat),
       ),
     );
-    _load();
+    if (mounted) _load(); // ambil ulang data kucing yang baru diedit
   }
 
   Color _statusColor(ObesityStatus s) {
@@ -86,150 +136,160 @@ class _HealthDetailScreenState extends State<HealthDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isFemale = widget.cat.gender == 'betina';
+    final isFemale = _cat.gender == 'betina';
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: FutureBuilder<_Summary>(
-        future: _future,
-        builder: (context, snapshot) {
-          final loading = snapshot.connectionState == ConnectionState.waiting;
-          final s = snapshot.data;
+      body: PawRefresh(
+        // Header menyatu dengan status bar, jadi jejak kaki turun di bawahnya.
+        topInset: MediaQuery.of(context).padding.top,
+        onRefresh: _refresh,
+        child: FutureBuilder<_Summary>(
+          future: _future,
+          builder: (context, snapshot) {
+            final s = snapshot.data;
+            // Spinner penuh hanya saat belum ada data sama sekali. Saat
+            // dimuat ulang, isi lama tetap tampil sampai data baru datang.
+            final loading =
+                snapshot.connectionState == ConnectionState.waiting &&
+                    s == null;
 
-          return ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              _HeroHeader(
-                cat: widget.cat,
-                statusLabel: s?.obesity.label,
-                statusColor:
-                    s != null ? _statusColor(s.obesity.status) : null,
-                onBack: () => Navigator.of(context).pop(),
-                onEdit: _openEdit,
-              ),
-              Transform.translate(
-                offset: const Offset(0, -26),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _StatGrid(
-                    breed: widget.cat.breed ?? 'Tidak diketahui',
-                    gender: _genderLabel(widget.cat.gender),
-                    isFemale: isFemale,
-                    age: widget.cat.ageLabel,
-                    weight: s?.obesity.currentWeight != null
-                        ? '${s!.obesity.currentWeight} kg'
-                        : '-',
-                  ),
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              children: [
+                _HeroHeader(
+                  cat: _cat,
+                  statusLabel: s?.obesity.label,
+                  statusColor:
+                      s != null ? _statusColor(s.obesity.status) : null,
+                  onBack: () => Navigator.of(context).pop(),
+                  onEdit: _openEdit,
                 ),
-              ),
-              if (loading)
-                const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
-                  ),
-                )
-              else if (snapshot.hasError)
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(child: Text('Gagal memuat: ${snapshot.error}')),
-                )
-              else ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                  child: Text('Pantau Kesehatan',
-                      style: Theme.of(context).textTheme.headlineSmall),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  child: Wrap(
-                    spacing: 14,
-                    runSpacing: 14,
-                    children: [
-                      _ShortcutCard(
-                        icon: Icons.monitor_weight_rounded,
-                        label: 'Timbang',
-                        color: AppColors.info,
-                        colorSoft: AppColors.infoSoft,
-                        onTap: () => _go(WeightScreen(cat: widget.cat)),
-                      ),
-                      _ShortcutCard(
-                        icon: Icons.vaccines_rounded,
-                        label: 'Vaksin',
-                        color: AppColors.success,
-                        colorSoft: AppColors.successSoft,
-                        onTap: () => _go(VaccineScreen(cat: widget.cat)),
-                      ),
-                      _ShortcutCard(
-                        icon: Icons.alarm_rounded,
-                        label: 'Pengingat',
-                        color: AppColors.primary,
-                        colorSoft: AppColors.primarySoft,
-                        badge: s != null && s.activeReminders > 0
-                            ? '${s.activeReminders}'
-                            : null,
-                        onTap: () => _go(ReminderScreen(cat: widget.cat)),
-                      ),
-                      if (isFemale)
-                        _ShortcutCard(
-                          icon: Icons.child_care_rounded,
-                          label: 'Kehamilan',
-                          color: AppColors.warning,
-                          colorSoft: AppColors.warningSoft,
-                          onTap: () => _go(PregnancyScreen(cat: widget.cat)),
-                        ),
-                    ],
-                  ),
-                ),
-                if (s?.upcomingVaccine != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.successSoft,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.event_available_rounded,
-                                color: AppColors.success, size: 20),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Vaksin berikutnya',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium),
-                                Text(
-                                  s!.upcomingVaccine!.vaccineName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                Transform.translate(
+                  offset: const Offset(0, -26),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _StatGrid(
+                      breed: _cat.breed ?? 'Tidak diketahui',
+                      gender: _genderLabel(_cat.gender),
+                      isFemale: isFemale,
+                      age: _cat.ageLabel,
+                      weight: s?.obesity.currentWeight != null
+                          ? '${s!.obesity.currentWeight} kg'
+                          : '-',
                     ),
                   ),
+                ),
+                if (loading)
+                  const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: PawLoader(size: 26)),
+                  )
+                else if (snapshot.hasError && s == null)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                        child: Text('Gagal memuat: ${snapshot.error}')),
+                  )
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                    child: Text('Pantau Kesehatan',
+                        style: Theme.of(context).textTheme.headlineSmall),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    child: Wrap(
+                      spacing: 14,
+                      runSpacing: 14,
+                      children: [
+                        _ShortcutCard(
+                          icon: Icons.monitor_weight_rounded,
+                          label: 'Timbang',
+                          color: AppColors.info,
+                          colorSoft: AppColors.infoSoft,
+                          onTap: () => _go(WeightScreen(cat: _cat)),
+                        ),
+                        _ShortcutCard(
+                          icon: Icons.vaccines_rounded,
+                          label: 'Vaksin',
+                          color: AppColors.success,
+                          colorSoft: AppColors.successSoft,
+                          onTap: () => _go(VaccineScreen(cat: _cat)),
+                        ),
+                        _ShortcutCard(
+                          icon: Icons.alarm_rounded,
+                          label: 'Pengingat',
+                          color: AppColors.primary,
+                          colorSoft: AppColors.primarySoft,
+                          badge: s != null && s.activeReminders > 0
+                              ? '${s.activeReminders}'
+                              : null,
+                          onTap: () => _go(ReminderScreen(cat: _cat)),
+                        ),
+                        if (isFemale)
+                          _ShortcutCard(
+                            icon: Icons.child_care_rounded,
+                            label: 'Kehamilan',
+                            color: AppColors.warning,
+                            colorSoft: AppColors.warningSoft,
+                            onTap: () => _go(PregnancyScreen(cat: _cat)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (s?.upcomingVaccine != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.successSoft,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.event_available_rounded,
+                                  color: AppColors.success, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Vaksin berikutnya',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium),
+                                  Text(
+                                    s!.upcomingVaccine!.vaccineName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 20),
               ],
-              const SizedBox(height: 20),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

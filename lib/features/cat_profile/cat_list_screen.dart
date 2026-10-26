@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_form_screen.dart';
@@ -92,46 +93,59 @@ class _CatListScreenState extends State<CatListScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => HealthDetailScreen(cat: cat)),
     );
+    // Kembali dari halaman detail (mungkin habis edit / hapus): segarkan daftar.
+    if (mounted) _loadCats();
   }
 
   Widget _buildEmpty() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 100,
-              height: 100,
-              decoration: const BoxDecoration(
-                color: AppColors.primarySoft,
-                shape: BoxShape.circle,
+    return PawRefresh(
+      onRefresh: _loadCats,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.6,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 100,
+                      height: 100,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.pets_rounded,
+                        size: 46,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Belum ada kucing',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Yuk tambahkan profil kucing pertamamu',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _addCat,
+                      child: const Text('Tambah Kucing'),
+                    ),
+                  ],
+                ),
               ),
-              child: const Icon(
-                Icons.pets_rounded,
-                size: 46,
-                color: AppColors.primary,
-              ),
             ),
-            const SizedBox(height: 18),
-            Text(
-              'Belum ada kucing',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Yuk tambahkan profil kucing pertamamu',
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _addCat,
-              child: const Text('Tambah Kucing'),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -160,9 +174,7 @@ class _CatListScreenState extends State<CatListScreen> {
           ),
         );
       }
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const Center(child: PawLoader(size: 26));
     }
 
     if (cats.isEmpty) return _buildEmpty();
@@ -170,8 +182,7 @@ class _CatListScreenState extends State<CatListScreen> {
     final quota = _quota;
     final hasBanner = quota != null;
 
-    return RefreshIndicator(
-      color: AppColors.primary,
+    return PawRefresh(
       onRefresh: _loadCats,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
