@@ -186,6 +186,10 @@ class PetshopService {
   final String checkinTime;
   final String checkoutTime;
 
+  /// Foto layanan (kolom mitra_services.photo_urls, maksimal 5 URL publik).
+  /// Foto pertama jadi cover di katalog.
+  final List<String> photoUrls;
+
   PetshopService({
     required this.id,
     required this.petshopId,
@@ -199,6 +203,7 @@ class PetshopService {
     this.facilities = const [],
     this.checkinTime = '14:00:00',
     this.checkoutTime = '12:00:00',
+    this.photoUrls = const [],
   });
 
   factory PetshopService.fromJson(Map<String, dynamic> json) => PetshopService(
@@ -216,7 +221,13 @@ class PetshopService {
             : const [],
         checkinTime: json['checkin_time'] as String? ?? '14:00:00',
         checkoutTime: json['checkout_time'] as String? ?? '12:00:00',
+        photoUrls: json['photo_urls'] != null
+            ? (json['photo_urls'] as List).map((e) => e.toString()).toList()
+            : const [],
       );
+
+  /// Foto cover layanan untuk katalog; null kalau layanan belum punya foto.
+  String? get coverUrl => photoUrls.isEmpty ? null : photoUrls.first;
 
   /// Total tempat kucing per malam = jumlah kamar x kucing per kamar.
   int? get totalSpots =>
@@ -238,6 +249,57 @@ class PetshopService {
     }
     return 'Rp $buf';
   }
+}
+
+/// Satu entri katalog di Beranda: sebuah layanan beserta toko pemiliknya
+/// (satu query lewat relasi mitra_services.mitra_id -> mitras.id).
+class CatalogService {
+  final PetshopService service;
+  final Petshop petshop;
+
+  /// true = pemilik Mitra premium (booking online aktif); false = belum
+  /// premium; null = status tidak diketahui (jangan tampilkan label apa pun).
+  final bool? isPremium;
+
+  /// Rata-rata rating ulasan toko pemilik layanan (null = belum ada ulasan
+  /// atau gagal dimuat) dan jumlah ulasannya.
+  final double? avgRating;
+  final int reviewCount;
+
+  const CatalogService({
+    required this.service,
+    required this.petshop,
+    this.isPremium,
+    this.avgRating,
+    this.reviewCount = 0,
+  });
+
+  /// Baris hasil `select('*, mitras!inner(*)')` dari mitra_services.
+  factory CatalogService.fromJson(Map<String, dynamic> json) => CatalogService(
+        service: PetshopService.fromJson(json),
+        petshop: Petshop.fromJson(json['mitras'] as Map<String, dynamic>),
+      );
+
+  CatalogService withPremium(bool? value) => CatalogService(
+        service: service,
+        petshop: petshop,
+        isPremium: value,
+        avgRating: avgRating,
+        reviewCount: reviewCount,
+      );
+
+  CatalogService withRating(double? avg, int count) => CatalogService(
+        service: service,
+        petshop: petshop,
+        isPremium: isPremium,
+        avgRating: avg,
+        reviewCount: count,
+      );
+
+  /// Foto untuk kartu katalog: HANYA foto layanan yang diunggah Mitra
+  /// (mis. foto pasir untuk layanan jual pasir), bukan foto profil toko.
+  /// Null kalau layanan belum berfoto; kartu lalu memakai ikon kategori.
+  String? get coverUrl => service.coverUrl;
 }
 
 /// Satu jadwal layanan: tanggal + rentang jam (mulai - selesai) + kuota.

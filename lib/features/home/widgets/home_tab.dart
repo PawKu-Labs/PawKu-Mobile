@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_list_screen.dart';
@@ -14,8 +15,9 @@ import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
-import 'package:pawku/features/home/widgets/article_section.dart';
-import 'package:pawku/features/home/widgets/article_detail_screen.dart';
+import 'package:pawku/features/catalog/catalog_cards.dart';
+import 'package:pawku/features/catalog/catalog_repository.dart';
+import 'package:pawku/features/catalog/catalog_screen.dart';
 import 'package:pawku/mitra/create_mitra_wizard_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -23,7 +25,6 @@ import 'package:pawku/mitra/petshop_gate.dart';
 import 'package:pawku/mitra/widgets/mitra_promo_card.dart';
 import 'package:pawku/features/home/widgets/home_category_carousel.dart';
 import 'package:pawku/features/home/widgets/promo_banner_carousel.dart';
-import 'package:pawku/features/home/widgets/menu.dart';
 
 class HomeTab extends StatefulWidget {
   /// Dipanggil saat banner status Mitra diketuk -- HomeScreen memakainya
@@ -60,7 +61,19 @@ class HomeTabState extends State<HomeTab> {
     });
   }
 
+  /// Katalog layanan; gagal memuat jangan sampai merusak Beranda.
+  Future<List<CatalogService>> _loadCatalog() async {
+    try {
+      return await CatalogRepository().load();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<_HomeData> _fetchHomeData() async {
+    // Katalog mulai dimuat lebih dulu, jalan bersamaan dengan data lain.
+    final catalogFuture = _loadCatalog();
+
     final userId = supabase.auth.currentUser?.id;
     String username = 'Sobat Pawku';
     if (userId != null) {
@@ -94,6 +107,7 @@ class HomeTabState extends State<HomeTab> {
         lastBooking: lastBooking,
         petshops: shops,
         mitras: mitras,
+        catalog: await catalogFuture,
       );
     }
 
@@ -113,19 +127,22 @@ class HomeTabState extends State<HomeTab> {
       lastBooking: lastBooking,
       petshops: shops,
       mitras: mitras,
+      catalog: await catalogFuture,
     );
   }
 
+  /// Buka layar lalu muat ulang Beranda (diam-diam) saat kembali.
   Future<void> _go(Widget screen) async {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => screen));
     _loadData();
   }
 
-  /// Buka daftar Mitra langsung terfilter ke satu kategori
-  /// (PAW_SHOP, PAW_HEALTH, PAW_GROOMING, PAW_HOTEL).
-  void _openCategory(String code) =>
-      _go(PetshopListScreen(initialType: code));
+  /// Buka layar tanpa memuat ulang Beranda saat kembali.
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => screen));
+  }
 
   /// Daftar usaha lain: langsung ke wizard (alamat tidak disalin, jam bisa).
   Future<void> _registerAnotherMitra(List<Petshop> mitras) async {
@@ -157,6 +174,97 @@ class HomeTabState extends State<HomeTab> {
     ];
   }
 
+  /// Katalog ala GoFood, ditaruh di bawah blok kucing dan riwayat.
+  /// - "Layanan Pilihan": kartu geser, HANYA layanan yang punya foto
+  ///   unggahan Mitra sendiri (bukan foto profil toko). Disembunyikan kalau
+  ///   belum ada layanan berfoto.
+  /// - "Rekomendasi": rating toko tertinggi dulu, jadi isinya beda dari
+  ///   Layanan Pilihan (yang mengutamakan Mitra premium).
+  List<Widget> _buildCatalogSections(List<CatalogService> catalog) {
+    if (catalog.isEmpty) return const [];
+
+    final featured = catalog
+        .where((c) => c.service.photoUrls.isNotEmpty)
+        .take(10)
+        .toList();
+
+    // Urut: rating tertinggi, lalu jumlah ulasan terbanyak, lalu Mitra
+    // premium, lalu urutan asli. Pakai indeks supaya hasilnya selalu stabil.
+    final order = List<int>.generate(catalog.length, (i) => i)
+      ..sort((a, b) {
+        final x = catalog[a];
+        final y = catalog[b];
+        final ra = x.avgRating ?? -1;
+        final rb = y.avgRating ?? -1;
+        if (ra != rb) return rb.compareTo(ra);
+        if (x.reviewCount != y.reviewCount) {
+          return y.reviewCount.compareTo(x.reviewCount);
+        }
+        final pa = x.isPremium == true ? 1 : 0;
+        final pb = y.isPremium == true ? 1 : 0;
+        if (pa != pb) return pb.compareTo(pa);
+        return a.compareTo(b);
+      });
+    final recommended = [for (final i in order.take(6)) catalog[i]];
+    final hasRatings = catalog.any((c) => c.avgRating != null);
+
+    return [
+      if (featured.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 12, 0),
+          child: CatalogSectionHeader(
+            title: 'Layanan Pilihan',
+            subtitle: 'Pilihan layanan dari Mitra PawKu',
+            onSeeAll: () => _open(const CatalogScreen()),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 248,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),
+            itemCount: featured.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) =>
+                CatalogFeaturedCard(item: featured[i], onClosed: _loadData),
+          ),
+        ),
+      ],
+      Padding(
+        padding: EdgeInsets.fromLTRB(20, featured.isNotEmpty ? 8 : 24, 12, 0),
+        child: CatalogSectionHeader(
+          title: 'Rekomendasi',
+          subtitle: hasRatings
+              ? 'Rating tertinggi dari pelanggan'
+              : 'Layanan untuk kucingmu',
+          onSeeAll: () => _open(const CatalogScreen()),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Column(
+          children: [
+            for (final c in recommended)
+              CatalogTile(item: c, onClosed: _loadData),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: () => _open(const CatalogScreen()),
+            child: const Text('Lihat semua layanan'),
+          ),
+        ),
+      ),
+      const SizedBox(height: 32),
+    ];
+  }
+
   /// Aksi kategori yang butuh kucing aktif; kalau belum ada, arahkan tambah kucing.
   void _withCat(Cat? cat, Widget Function(Cat) screen) {
     if (cat == null) {
@@ -167,29 +275,6 @@ class HomeTabState extends State<HomeTab> {
       return;
     }
     _go(screen(cat));
-  }
-
-  /// Buka halaman menu lengkap (menu.dart).
-  void _openMenu(Cat? activeCat) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MenuScreen(
-          onShop: () => _openCategory('PAW_SHOP'),
-          onClinic: () => _openCategory('PAW_HEALTH'),
-          onGrooming: () => _openCategory('PAW_GROOMING'),
-          onHotel: () => _openCategory('PAW_HOTEL'),
-          onBath: widget.onOpenScheduleTab,
-          onWeight: () => _withCat(activeCat, (c) => WeightScreen(cat: c)),
-          onVaccine: () => _withCat(activeCat, (c) => VaccineScreen(cat: c)),
-          onHealth: () =>
-              _withCat(activeCat, (c) => HealthDetailScreen(cat: c)),
-          onMyCats: () => _go(const CatListScreen()),
-          onBooking: () => _go(const BookingHistoryScreen()),
-          onFindPetshop: () => _go(const PetshopListScreen()),
-          onBecomeMitra: () => _go(const PetshopGate()),
-        ),
-      ),
-    );
   }
 
   Color _statusColor(ObesityStatus s) {
@@ -210,12 +295,14 @@ class HomeTabState extends State<HomeTab> {
     return FutureBuilder<_HomeData>(
       future: _dataFuture,
       builder: (context, snapshot) {
-        // Skeleton hanya di load pertama (belum ada data sama sekali).
-        // Saat refresh / ganti kucing, data lama tetap tampil.
-        if (!snapshot.hasData && !snapshot.hasError) {
-          return const _HomeSkeleton();
+        // Loader penuh hanya saat belum ada data sama sekali. Muat ulang
+        // berikutnya berjalan diam-diam: isi Beranda tetap tampil dan posisi
+        // gulir tidak melompat ke atas.
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(child: PawLoader(size: 28));
         }
-        if (snapshot.hasError && !snapshot.hasData) {
+        if (snapshot.hasError) {
           return Center(child: Text('Gagal memuat: ${snapshot.error}'));
         }
         final data = snapshot.data!;
@@ -224,22 +311,63 @@ class HomeTabState extends State<HomeTab> {
 
         return RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () async => _loadData(),
+          onRefresh: () async {
+            _loadData();
+            try {
+              await _dataFuture;
+            } catch (_) {}
+          },
           child: ListView(
             padding: EdgeInsets.zero,
             children: [
               PawHeroHeader(
                 greeting: 'Hai, ${data.username} 👋',
                 subtitle: 'Yuk rawat paw-mu hari ini',
+                child: _SearchEntry(
+                  onTap: () => _open(const CatalogScreen(autofocus: true)),
+                ),
               ),
-              // Profil kucing paling atas, tepat di bawah header.
+              PawHomeCategories(
+                onShop: () =>
+                    _go(const PetshopListScreen(initialType: 'PAW_SHOP')),
+                onClinic: () =>
+                    _go(const PetshopListScreen(initialType: 'PAW_HEALTH')),
+                onGrooming: () =>
+                    _go(const PetshopListScreen(initialType: 'PAW_GROOMING')),
+                onHotel: () =>
+                    _go(const PetshopListScreen(initialType: 'PAW_HOTEL')),
+                onBath: widget.onOpenScheduleTab,
+                onWeight: () =>
+                    _withCat(activeCat, (c) => WeightScreen(cat: c)),
+                onBooking: () => _go(const BookingHistoryScreen()),
+                onMore: () => _open(const CatalogScreen()),
+              ),
+              const PromoBannerCarousel(),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: !hasCats
-                    ? _EmptyCatsCard(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: _buildMitraNotices(data.mitras),
+                ),
+              ),
+
+              Padding(
+                padding:
+                    EdgeInsets.fromLTRB(20, 0, 20, data.catalog.isEmpty ? 32 : 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 24),
+
+                    if (!hasCats)
+                      _EmptyCatsCard(
                         onAddCat: () => _go(const CatListScreen()),
                       )
-                    : _CatCarousel(
+                    else ...[
+                      Text('Kucingmu',
+                          style: Theme.of(context).textTheme.headlineSmall),
+                      const SizedBox(height: 10),
+                      _CatCarousel(
                         cats: data.cats,
                         activeIndex: _activeCatIndex,
                         obesity: data.obesity,
@@ -250,32 +378,11 @@ class HomeTabState extends State<HomeTab> {
                         },
                         onTapCat: (cat) => _go(HealthDetailScreen(cat: cat)),
                       ),
-              ),
-              // Kategori: PawShop, PawClinic, PawGrooming, PawHotel,
-              // lalu Mandi, Berat, Booking, Lainnya (menu lengkap).
-              // Empat kategori pertama langsung membuka daftar Mitra
-              // yang sudah terfilter (tanpa pilih layanan lagi).
-              PawHomeCategories(
-                onShop: () => _openCategory('PAW_SHOP'),
-                onClinic: () => _openCategory('PAW_HEALTH'),
-                onGrooming: () => _openCategory('PAW_GROOMING'),
-                onHotel: () => _openCategory('PAW_HOTEL'),
-                onBath: widget.onOpenScheduleTab,
-                onWeight: () =>
-                    _withCat(activeCat, (c) => WeightScreen(cat: c)),
-                onBooking: () => _go(const BookingHistoryScreen()),
-                onMore: () => _openMenu(activeCat),
-              ),
-              // Banner promo di bawah kategori.
-              const PromoBannerCarousel(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ..._buildMitraNotices(data.mitras),
+                    ],
 
-                    // Ajakan jadi Mitra, tepat di atas "Hari ini".
+                    // Ajakan jadi Mitra, tepat di atas "Hari ini": kartu penuh
+                    // untuk yang belum punya Mitra, versi ringkas ("Punya usaha
+                    // lain?") untuk yang sudah punya.
                     const SizedBox(height: 20),
                     if (data.mitras.isEmpty)
                       MitraPromoCard(onTap: () => _go(const PetshopGate()))
@@ -377,8 +484,8 @@ class HomeTabState extends State<HomeTab> {
                     if (data.lastBooking == null)
                       _EmptyStateTile(
                         text: 'Belum ada aktivitas booking',
-                        actionLabel: 'Cari Petshop',
-                        onAction: () => _go(const PetshopListScreen()),
+                        actionLabel: 'Cari Layanan',
+                        onAction: () => _open(const CatalogScreen()),
                       )
                     else
                       _LastBookingCard(
@@ -387,7 +494,7 @@ class HomeTabState extends State<HomeTab> {
                       ),
 
                     const SizedBox(height: 24),
-                    Text('Paw Shop terdekat',
+                    Text('Pet center terdekat',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 10),
                     if (data.petshops.isEmpty)
@@ -399,6 +506,7 @@ class HomeTabState extends State<HomeTab> {
                       ...data.petshops.take(2).map(
                             (shop) => _PetshopMiniCard(
                               petshop: shop,
+                              // Langsung ke halaman detail toko, bukan ke daftar.
                               onTap: () =>
                                   _go(PetshopDetailScreen(petshop: shop)),
                             ),
@@ -408,7 +516,7 @@ class HomeTabState extends State<HomeTab> {
                         width: double.infinity,
                         child: OutlinedButton(
                           onPressed: () => _go(const PetshopListScreen()),
-                          child: const Text('Temukan PawShop lainnya'),
+                          child: const Text('Temukan petshop lainnya'),
                         ),
                       ),
                     ],
@@ -416,17 +524,8 @@ class HomeTabState extends State<HomeTab> {
                 ),
               ),
 
-              // Artikel. Pakai Navigator.push langsung (bukan _go) supaya
-              // Beranda tidak dimuat ulang tiap kembali dari halaman artikel.
-              const SizedBox(height: 16),
-              ArticleSection(
-                onTapArticle: (a) => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ArticleDetailScreen(article: a),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
+              // ---------- KATALOG (di bawah blok kucing & riwayat) ----------
+              ..._buildCatalogSections(data.catalog),
             ],
           ),
         );
@@ -444,6 +543,7 @@ class _HomeData {
   final Booking? lastBooking;
   final List<Petshop> petshops;
   final List<Petshop> mitras;
+  final List<CatalogService> catalog;
 
   _HomeData({
     required this.username,
@@ -454,7 +554,60 @@ class _HomeData {
     this.lastBooking,
     this.petshops = const [],
     this.mitras = const [],
+    this.catalog = const [],
   });
+}
+
+/// Kolom cari di header Beranda: hanya pintu masuk, ketuk membuka
+/// layar Katalog dengan keyboard langsung terbuka.
+class _SearchEntry extends StatelessWidget {
+  final VoidCallback onTap;
+  const _SearchEntry({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                const Icon(Icons.search_rounded,
+                    size: 21, color: AppColors.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Cari layanan, klinik, hotel kucing...',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Pemberitahuan status pendaftaran Mitra di Beranda (hanya info + pintasan).
@@ -1183,169 +1336,6 @@ class _MitraPromoStrip extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// ───────────────────────── SKELETON LOADER ─────────────────────────
-
-/// Efek shimmer: gradient terang yang bergerak melewati semua anak.
-class _Shimmer extends StatefulWidget {
-  final Widget child;
-  const _Shimmer({required this.child});
-
-  @override
-  State<_Shimmer> createState() => _ShimmerState();
-}
-
-class _ShimmerState extends State<_Shimmer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      child: widget.child,
-      builder: (context, child) {
-        return ShaderMask(
-          blendMode: BlendMode.srcATop,
-          shaderCallback: (bounds) {
-            return LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: const [
-                Color(0xFFE9E4E0),
-                Color(0xFFF7F4F1),
-                Color(0xFFE9E4E0),
-              ],
-              stops: const [0.25, 0.5, 0.75],
-              transform: _SlidingGradient(-1 + 2 * _c.value),
-            ).createShader(bounds);
-          },
-          child: child,
-        );
-      },
-    );
-  }
-}
-
-class _SlidingGradient extends GradientTransform {
-  final double slide;
-  const _SlidingGradient(this.slide);
-
-  @override
-  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) {
-    return Matrix4.translationValues(bounds.width * slide, 0, 0);
-  }
-}
-
-/// Kotak abu-abu dasar skeleton.
-class _Bone extends StatelessWidget {
-  final double? width;
-  final double height;
-  final double radius;
-  final bool circle;
-
-  const _Bone({
-    this.width,
-    required this.height,
-    this.radius = 12,
-    this.circle = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: circle ? height : width,
-      height: height,
-      decoration: BoxDecoration(
-        color: const Color(0xFFE9E4E0),
-        shape: circle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circle ? null : BorderRadius.circular(radius),
-      ),
-    );
-  }
-}
-
-/// Kerangka Beranda: header, kartu kucing, kategori, banner, dst.
-class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
-
-  Widget _categoryRow() => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: List.generate(
-          4,
-          (_) => const Column(
-            children: [
-              _Bone(width: 56, height: 56, radius: 18),
-              SizedBox(height: 8),
-              _Bone(width: 44, height: 10, radius: 5),
-            ],
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return _Shimmer(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            const _Bone(width: double.infinity, height: 150, radius: 0),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Kartu kucing
-                  const _Bone(width: double.infinity, height: 150, radius: 24),
-                  const SizedBox(height: 24),
-
-                  // Kategori (2 baris x 4)
-                  _categoryRow(),
-                  const SizedBox(height: 18),
-                  _categoryRow(),
-                  const SizedBox(height: 20),
-
-                  // Banner promo
-                  const _Bone(width: double.infinity, height: 130, radius: 20),
-                  const SizedBox(height: 24),
-
-                  // "Hari ini"
-                  const _Bone(width: 110, height: 18, radius: 6),
-                  const SizedBox(height: 12),
-                  const Row(
-                    children: [
-                      Expanded(child: _Bone(height: 104, radius: 16)),
-                      SizedBox(width: 12),
-                      Expanded(child: _Bone(height: 104, radius: 16)),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-
-                  // "Aktivitas Terakhir"
-                  const _Bone(width: 150, height: 18, radius: 6),
-                  const SizedBox(height: 12),
-                  const _Bone(width: double.infinity, height: 72, radius: 16),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

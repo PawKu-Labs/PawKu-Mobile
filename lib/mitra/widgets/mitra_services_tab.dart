@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/manage_slots_screen.dart';
 import 'package:pawku/mitra/add_service_screen.dart';
 
-/// FR-23: kelola daftar layanan beserta harga dan slot tersedia
+/// FR-23: kelola daftar layanan beserta harga, foto, dan slot tersedia
 class MitraServicesTab extends StatefulWidget {
   final Petshop petshop;
   const MitraServicesTab({super.key, required this.petshop});
@@ -151,6 +152,8 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
     try {
       await _service.deleteService(s.id);
+      // Foto layanan di penyimpanan ikut dibersihkan (kegagalan diabaikan).
+      await _service.removeStoredPhotos(s.photoUrls);
       _snack('"${s.name}" dihapus.');
       _load();
     } on PostgrestException catch (e) {
@@ -163,7 +166,12 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
   Future<void> _openSlots(PetshopService s) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ManageSlotsScreen(service: s)),
+      MaterialPageRoute(
+        builder: (_) => ManageSlotsScreen(
+          service: s,
+          mitraType: widget.petshop.mitraType,
+        ),
+      ),
     );
     _load();
   }
@@ -181,7 +189,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: PawLoader(size: 28));
           }
           if (snapshot.hasError) {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -245,21 +253,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: s.isActive
-                                ? style.soft
-                                : AppColors.dotInactive.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Icon(style.icon,
-                              size: 23,
-                              color: s.isActive
-                                  ? style.color
-                                  : AppColors.textSecondary),
-                        ),
+                        _ServiceThumb(service: s, style: style),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -338,6 +332,18 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                                   ),
                                 ],
                               ],
+                              // Pengingat: layanan berfoto lebih menarik dan
+                              // diutamakan di "Layanan Pilihan" katalog.
+                              if (s.photoUrls.isEmpty && s.isActive) ...[
+                                const SizedBox(height: 8),
+                                GestureDetector(
+                                  onTap: () => _openForm(s),
+                                  child: const _MiniTag(
+                                    text: 'Belum ada foto • ketuk untuk tambah',
+                                    color: AppColors.warning,
+                                  ),
+                                ),
+                              ],
                               if (!_isHotel) ...[
                                 const SizedBox(height: 10),
                                 InkWell(
@@ -404,6 +410,77 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Foto cover layanan (foto pertama) di kartu; kalau belum ada foto, jatuh
+/// ke ikon seperti sebelumnya. Lencana kecil menunjukkan jumlah foto.
+class _ServiceThumb extends StatelessWidget {
+  final PetshopService service;
+  final _ServiceStyle style;
+  const _ServiceThumb({required this.service, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = service;
+    final iconBox = Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: s.isActive
+            ? style.soft
+            : AppColors.dotInactive.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Icon(style.icon,
+          size: 23,
+          color: s.isActive ? style.color : AppColors.textSecondary),
+    );
+
+    final url = s.coverUrl;
+    if (url == null) return iconBox;
+
+    return Opacity(
+      opacity: s.isActive ? 1 : 0.45,
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                cacheWidth: 300,
+                errorBuilder: (_, __, ___) => iconBox,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : iconBox,
+              ),
+            ),
+            if (s.photoUrls.length > 1)
+              Positioned(
+                right: 3,
+                bottom: 3,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('${s.photoUrls.length}',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

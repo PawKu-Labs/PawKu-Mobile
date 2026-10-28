@@ -82,7 +82,8 @@ class MitraService {
     return mitraId;
   }
 
-  /// Upload 1 foto (logo atau galeri) ke bucket 'petshop-photos'.
+  /// Upload 1 foto (logo, galeri, atau foto layanan) ke bucket
+  /// 'petshop-photos' di folder milik akun ini.
   Future<String> uploadPetshopPhoto(String localPath, String fileName) async {
     final uid = await _uid;
     if (uid == null) throw Exception('Belum login');
@@ -229,6 +230,9 @@ class MitraService {
         .toList();
   }
 
+  /// Tambah layanan. [photoUrls] = URL foto layanan yang sudah diunggah
+  /// lewat [uploadPetshopPhoto] (maksimal 3, dijaga constraint database
+  /// mitra_services_photos_max_3); foto pertama jadi cover di katalog.
   Future<void> addService({
     required String petshopId, // id Mitra (nama param dipertahankan)
     required String name,
@@ -240,6 +244,7 @@ class MitraService {
     List<String> facilities = const [],
     String? checkinTime, // "HH:mm:ss"
     String? checkoutTime, // "HH:mm:ss"
+    List<String> photoUrls = const [],
   }) async {
     await supabase.from('mitra_services').insert({
       'mitra_id': petshopId,
@@ -250,13 +255,15 @@ class MitraService {
       'cats_per_room': catsPerRoom,
       'room_class': roomClass,
       'facilities': facilities,
+      'photo_urls': photoUrls,
       if (checkinTime != null) 'checkin_time': checkinTime,
       if (checkoutTime != null) 'checkout_time': checkoutTime,
     });
   }
 
   /// Ubah layanan. Kolom khusus hotel hanya ditulis kalau [isHotel] true
-  /// (roomClass null = kelas kamar dikosongkan).
+  /// (roomClass null = kelas kamar dikosongkan). [photoUrls] null = foto
+  /// tidak diubah; daftar kosong = semua foto dihapus.
   Future<void> updateService({
     required String id,
     required String name,
@@ -269,11 +276,13 @@ class MitraService {
     List<String>? facilities,
     String? checkinTime,
     String? checkoutTime,
+    List<String>? photoUrls,
   }) async {
     final fields = <String, dynamic>{
       'name': name,
       'price': price,
       'duration_minutes': durationMinutes,
+      if (photoUrls != null) 'photo_urls': photoUrls,
     };
     if (isHotel) {
       fields.addAll({
