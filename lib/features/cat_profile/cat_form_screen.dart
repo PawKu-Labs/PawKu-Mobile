@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
-import 'package:pawku/features/cat_profile/cat_limit_sheet.dart';
+import 'package:pawku/features/cat_profile/cat_limit_popup.dart';
 import 'package:pawku/features/premium/owner_premium_upgrade_screen.dart';
 
 class CatFormScreen extends StatefulWidget {
@@ -90,13 +91,14 @@ class _CatFormScreenState extends State<CatFormScreen> {
   }
 
   /// Kalau akun free sudah penuh, jangan biarkan user mengisi form sia-sia:
-  /// tampilkan popup lalu tutup form.
+  /// tampilkan popup lalu tutup form. "Berlangganan" membuka layar langganan
+  /// pemilik kucing; "Kembali" menutup form.
   Future<void> _checkQuota() async {
     final q = await _catService.getQuota();
     if (!mounted || q == null || q.canAdd) return;
-    final upgrade = await showCatLimitSheet(context, limit: q.limit ?? 2);
+    final subscribe = await showCatLimitPopup(context, limit: q.limit ?? 2);
     if (!mounted) return;
-    if (upgrade) {
+    if (subscribe) {
       final changed = await showOwnerPremiumOffer(context);
       if (!mounted) return;
       // Premium baru aktif (mis. coba gratis): tetap di form dan lanjut isi.
@@ -233,9 +235,11 @@ class _CatFormScreenState extends State<CatFormScreen> {
 
       if (mounted) Navigator.of(context).pop(true);
     } on CatLimitReachedException catch (e) {
+      // Penjaga di database menolak (batas akun gratis): tampilkan popup yang
+      // sama dengan di daftar kucing.
       if (mounted) {
-        final upgrade = await showCatLimitSheet(context, limit: e.limit);
-        if (upgrade && mounted) await showOwnerPremiumOffer(context);
+        final subscribe = await showCatLimitPopup(context, limit: e.limit);
+        if (subscribe && mounted) await showOwnerPremiumOffer(context);
       }
     } catch (e) {
       if (mounted) {
@@ -525,12 +529,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
               suffixIcon: _breedsLoading
                   ? const Padding(
                       padding: EdgeInsets.all(14),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: AppColors.primary),
-                      ),
+                      child: PawLoader(size: 9),
                     )
                   : const Icon(Icons.keyboard_arrow_down_rounded,
                       color: AppColors.textSecondary),
@@ -701,14 +700,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
               ),
               onPressed: _isSaving ? null : _handleSave,
               child: _isSaving
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
+                  ? const PawLoader(size: 14, color: Colors.white)
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

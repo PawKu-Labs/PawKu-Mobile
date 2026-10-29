@@ -4,7 +4,7 @@ import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_form_screen.dart';
-import 'package:pawku/features/cat_profile/cat_limit_sheet.dart';
+import 'package:pawku/features/cat_profile/cat_limit_popup.dart';
 import 'package:pawku/features/premium/owner_premium_upgrade_screen.dart';
 import 'package:pawku/features/health_tracker/health_detail_screen.dart';
 
@@ -74,8 +74,11 @@ class _CatListScreenState extends State<CatListScreen> {
     final quota = await _catService.getQuota() ?? _quota;
     if (!mounted) return;
     if (quota != null && !quota.canAdd) {
-      final upgrade = await showCatLimitSheet(context, limit: quota.limit ?? 2);
-      if (upgrade && mounted) await _openUpgrade();
+      // Batas akun gratis tercapai: popup dengan pilihan Kembali atau
+      // Berlangganan. Berlangganan membuka layar langganan pemilik kucing.
+      final subscribe =
+          await showCatLimitPopup(context, limit: quota.limit ?? 2);
+      if (subscribe && mounted) await _openUpgrade();
       return;
     }
     await Navigator.of(context).push<bool>(
@@ -190,7 +193,7 @@ class _CatListScreenState extends State<CatListScreen> {
         itemCount: cats.length + (hasBanner ? 1 : 0),
         itemBuilder: (context, index) {
           if (hasBanner && index == 0) {
-            return _QuotaBanner(quota: quota, onTapFull: _openUpgrade);
+            return _QuotaBanner(quota: quota);
           }
           final i = hasBanner ? index - 1 : index;
           final cat = cats[i];
@@ -221,31 +224,26 @@ class _CatListScreenState extends State<CatListScreen> {
   }
 }
 
-/// Ringkasan kuota: "1/2 kucing" untuk free, atau status premium.
-/// Premium memakai emas (sama dengan kartu langganan di Profil), batas
-/// tercapai memakai oranye supaya mengajak upgrade.
+/// Ringkasan kuota: "1/2 kucing" untuk akun gratis, atau status premium.
+/// Premium memakai emas (sama dengan kartu langganan di Profil).
+///
+/// Sengaja tanpa peringatan "batas tercapai" dan tombol Upgrade: saat batas
+/// penuh, pemberitahuan muncul sebagai popup ketika tombol tambah ditekan.
 class _QuotaBanner extends StatelessWidget {
   final CatQuota quota;
-  final VoidCallback onTapFull;
 
-  const _QuotaBanner({required this.quota, required this.onTapFull});
+  const _QuotaBanner({required this.quota});
 
   @override
   Widget build(BuildContext context) {
     final limit = quota.limit;
-    final full = !quota.canAdd;
-    final color = quota.premium
-        ? AppColors.warning
-        : (full ? AppColors.primary : AppColors.textSecondary);
+    final color = quota.premium ? AppColors.warning : AppColors.textSecondary;
 
     final String title;
     final String subtitle;
     if (quota.premium || limit == null) {
       title = 'Premium aktif';
       subtitle = 'Tambah kucing tanpa batas';
-    } else if (full) {
-      title = '${quota.count}/$limit kucing';
-      subtitle = 'Batas akun gratis tercapai. Upgrade untuk menambah.';
     } else {
       title = '${quota.count}/$limit kucing';
       subtitle = 'Akun gratis';
@@ -289,8 +287,6 @@ class _QuotaBanner extends StatelessWidget {
               ],
             ),
           ),
-          if (full && !quota.premium)
-            TextButton(onPressed: onTapFull, child: const Text('Upgrade')),
         ],
       ),
     );
