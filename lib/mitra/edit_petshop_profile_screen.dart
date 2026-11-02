@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/models/mitra_type.dart';
 import 'package:pawku/mitra/services/geocoding_service.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
@@ -18,6 +20,9 @@ String _capitalize(String s) =>
 ///   terisi otomatis.
 /// - Ketik alamat -> peta ikut bergeser ke alamat tersebut.
 /// Tidak ada nomor telepon.
+///
+/// Warna UI (tombol, pin, fokus input, kartu) mengikuti jenis Mitra
+/// (kuning / pink / ungu / biru), sama dengan kartu di tab Layanan.
 class EditPetshopProfileScreen extends StatefulWidget {
   final Petshop petshop;
   const EditPetshopProfileScreen({super.key, required this.petshop});
@@ -61,6 +66,17 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
   Timer? _searchTimer;
   int _reverseSeq = 0;
   int _searchSeq = 0;
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
+
+  /// Teks isian mengikuti font tema (Montserrat), ukuran seragam.
+  TextStyle get _inputStyle => Theme.of(context)
+      .textTheme
+      .bodyMedium!
+      .copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: AppColors.textPrimary);
 
   @override
   void initState() {
@@ -233,62 +249,140 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
   // UI
   // ---------------------------------------------------------------
   InputDecoration _decoration(
-    String label,
-    Color accent, {
+    String label, {
     String? hint,
     IconData? icon,
     Widget? suffix,
   }) {
+    final info = _info;
     return InputDecoration(
       labelText: label,
       hintText: hint,
+      labelStyle: Theme.of(context)
+          .textTheme
+          .bodyMedium
+          ?.copyWith(fontSize: 13, color: AppColors.textSecondary),
+      hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontSize: 13,
+          color: AppColors.textSecondary.withValues(alpha: 0.6)),
       alignLabelWithHint: true,
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: Colors.white,
       prefixIcon: icon == null ? null : Icon(icon, size: 20),
       suffixIcon: suffix,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      floatingLabelStyle:
+          TextStyle(color: info.deep, fontWeight: FontWeight.w700),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: AppColors.divider),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: accent, width: 1.6),
+        borderSide: BorderSide(color: info.color, width: 1.8),
       ),
     );
   }
 
-  Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 12.5,
-            letterSpacing: 0.4,
+  /// Kartu putih untuk satu bagian form, dengan judul berikon berwarna.
+  Widget _sectionCard({
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required Widget child,
+  }) {
+    final info = _info;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: info.color.withValues(alpha: 0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: info.color.withValues(alpha: 0.07),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
-        ),
-      );
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: info.soft,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 18, color: info.deep),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 15)),
+                    if (subtitle != null)
+                      Text(subtitle,
+                          style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
 
-  Widget _buildHeader(MitraType t) {
+  Widget _buildHeader(MitraTypeInfo info) {
     final p = widget.petshop;
     final imageUrl = p.logoUrl ??
         p.displayImageUrl ??
         (p.galleryPhotoUrls.isNotEmpty ? p.galleryPhotoUrls.first : null);
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.divider),
+        gradient: info.strongGradient,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: info.color.withValues(alpha: 0.28),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: t.colorSoft,
-            backgroundImage: imageUrl != null ? NetworkImage(imageUrl) : null,
-            child: imageUrl == null
-                ? Icon(t.icon, color: t.color, size: 26)
-                : null,
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: CircleAvatar(
+              radius: 30,
+              backgroundColor: info.soft,
+              backgroundImage:
+                  imageUrl != null ? NetworkImage(imageUrl) : null,
+              child: imageUrl == null
+                  ? Icon(info.icon, color: info.color, size: 26)
+                  : null,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -299,28 +393,31 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                   p.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 16.5),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    color: info.onColor,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
-                    color: t.colorSoft,
+                    color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(t.icon, size: 13, color: t.color),
+                      Icon(info.icon, size: 13, color: info.deep),
                       const SizedBox(width: 5),
                       Text(
-                        t.label,
+                        info.label,
                         style: TextStyle(
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: t.color,
+                          fontWeight: FontWeight.w800,
+                          color: info.deep,
                         ),
                       ),
                     ],
@@ -334,7 +431,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
     );
   }
 
-  Widget _buildPin(Color accent) {
+  Widget _buildPin() {
+    final info = _info;
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -343,7 +441,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
           width: _moving ? 6 : 10,
           height: _moving ? 3 : 4,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.25),
+            color: AppColors.brown.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(10),
           ),
         ),
@@ -352,7 +450,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
           duration: const Duration(milliseconds: 150),
           curve: Curves.easeOut,
           padding: EdgeInsets.only(bottom: _moving ? 70 : 46),
-          child: Icon(Icons.location_on, size: 46, color: accent),
+          child: Icon(Icons.location_on, size: 46, color: info.deep),
         ),
       ],
     );
@@ -375,7 +473,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
     );
   }
 
-  Widget _buildMap(Color accent) {
+  Widget _buildMap() {
+    final info = _info;
     return Listener(
       // Saat jari menyentuh peta, halaman berhenti scroll supaya peta
       // bisa digeser ke segala arah.
@@ -392,7 +491,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
         height: 300,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: info.color.withValues(alpha: 0.35)),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(19),
@@ -421,7 +520,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
               ),
               // Pin tetap di tengah
               Positioned.fill(
-                child: IgnorePointer(child: Center(child: _buildPin(accent))),
+                child: IgnorePointer(child: Center(child: _buildPin())),
               ),
               // Petunjuk
               Positioned(
@@ -436,7 +535,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
+                          color: AppColors.brown.withValues(alpha: 0.14),
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -445,7 +544,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.open_with_rounded, size: 14, color: accent),
+                        Icon(Icons.open_with_rounded,
+                            size: 14, color: info.deep),
                         const SizedBox(width: 5),
                         Text(
                           _moving
@@ -454,7 +554,7 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: accent,
+                            color: info.deep,
                           ),
                         ),
                       ],
@@ -509,15 +609,19 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
             Expanded(
               child: Text(
                 value,
-                style:
-                    const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
           ],
         ),
       );
 
-  Widget _buildLocationDetail(MitraType t) {
+  Widget _buildLocationDetail() {
+    final info = _info;
     final place = _place;
     final village = place?.village;
     final district = place?.district;
@@ -545,9 +649,8 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: info.soft,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,11 +660,11 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(
-                  color: t.colorSoft,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.place_rounded, color: t.color, size: 20),
+                child: Icon(Icons.place_rounded, color: info.deep, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -570,22 +673,19 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
                   children: [
                     const Text('Keterangan lokasi',
                         style: TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 14.5)),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14.5,
+                            color: AppColors.textPrimary)),
                     const SizedBox(height: 1),
                     Text(status, style: Theme.of(context).textTheme.bodyMedium),
                   ],
                 ),
               ),
-              if (busy)
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+              if (busy) PawLoader(size: 12, color: info.color),
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1),
+          Divider(height: 1, color: info.color.withValues(alpha: 0.25)),
           const SizedBox(height: 12),
           if (village != null) _detailRow('Kelurahan/Desa', village),
           if (district != null) _detailRow('Kecamatan', district),
@@ -604,106 +704,126 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // t: teks per jenis mitra (label, hint). info: tampilan (ikon, warna).
     final t = MitraTypeX.fromCode(widget.petshop.mitraType);
-    final accent = t.color;
+    final info = _info;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text('Edit Profil ${_capitalize(t.businessWord)}'),
+        backgroundColor: Colors.white,
+        scrolledUnderElevation: 0,
       ),
       bottomNavigationBar: _BottomActionBar(
         label: 'Simpan Perubahan',
-        color: accent,
+        info: info,
         loading: _isSaving,
         onPressed: _isSaving ? null : _save,
       ),
       body: SingleChildScrollView(
         physics: _mapTouching ? const NeverScrollableScrollPhysics() : null,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(t),
-              const SizedBox(height: 24),
+              _buildHeader(info),
+              const SizedBox(height: 18),
 
-              _sectionTitle('INFORMASI USAHA'),
-              TextFormField(
-                controller: _nameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: _decoration(
-                  t.nameLabel,
-                  accent,
-                  hint: t.nameHint,
-                  icon: Icons.storefront_rounded,
-                ),
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'Nama wajib diisi'
-                    : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _descController,
-                maxLines: 4,
-                decoration: _decoration(
-                  'Deskripsi Singkat',
-                  accent,
-                  hint: t.descHint,
-                  icon: Icons.notes_rounded,
-                ),
-              ),
-              const SizedBox(height: 26),
-
-              _sectionTitle('LOKASI'),
-              TextFormField(
-                controller: _addressController,
-                maxLines: 2,
-                keyboardType: TextInputType.streetAddress,
-                textInputAction: TextInputAction.search,
-                onChanged: _onAddressChanged,
-                onFieldSubmitted: (_) => _searchAddress(),
-                decoration: _decoration(
-                  'Alamat Lengkap',
-                  accent,
-                  icon: Icons.location_on_rounded,
-                  suffix: _searching
-                      ? const Padding(
-                          padding: EdgeInsets.all(14),
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        )
-                      : IconButton(
-                          tooltip: 'Cari di peta',
-                          icon: Icon(Icons.search_rounded, color: accent),
-                          onPressed: _searchAddress,
-                        ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 14, left: 4),
-                child: _searchFailed
-                    ? const Text(
-                        'Alamat belum ditemukan di peta. Coba tulis lebih '
-                        'ringkas (jalan, kecamatan, kota) atau geser peta '
-                        'manual.',
-                        style: TextStyle(
-                            fontSize: 12, color: Colors.red, height: 1.35),
-                      )
-                    : Text(
-                        'Ketik alamat, peta ikut bergeser. Atau geser peta, '
-                        'alamat terisi otomatis.',
-                        style: Theme.of(context).textTheme.bodyMedium,
+              _sectionCard(
+                icon: Icons.storefront_rounded,
+                title: 'Informasi usaha',
+                subtitle: 'Nama dan deskripsi yang dilihat pemilik kucing',
+                child: Column(
+                  children: [
+                    TextFormField(
+                      controller: _nameController,
+                      style: _inputStyle,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: _decoration(
+                        t.nameLabel,
+                        hint: t.nameHint,
+                        icon: Icons.badge_outlined,
                       ),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Nama wajib diisi'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _descController,
+                      style: _inputStyle,
+                      maxLines: 4,
+                      decoration: _decoration(
+                        'Deskripsi Singkat',
+                        hint: t.descHint,
+                        icon: Icons.notes_rounded,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              _buildMap(accent),
               const SizedBox(height: 14),
-              _buildLocationDetail(t),
+
+              _sectionCard(
+                icon: Icons.map_rounded,
+                title: 'Lokasi',
+                subtitle: 'Ketik alamat atau geser pin di peta',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _addressController,
+                      style: _inputStyle,
+                      maxLines: 2,
+                      keyboardType: TextInputType.streetAddress,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onAddressChanged,
+                      onFieldSubmitted: (_) => _searchAddress(),
+                      decoration: _decoration(
+                        'Alamat Lengkap',
+                        icon: Icons.location_on_rounded,
+                        suffix: _searching
+                            ? Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: PawLoader(size: 10, color: info.color),
+                              )
+                            : IconButton(
+                                tooltip: 'Cari di peta',
+                                icon: Icon(Icons.search_rounded,
+                                    color: info.deep),
+                                onPressed: _searchAddress,
+                              ),
+                      ),
+                    ),
+                    Padding(
+                      padding:
+                          const EdgeInsets.only(top: 8, bottom: 14, left: 4),
+                      child: _searchFailed
+                          ? const Text(
+                              'Alamat belum ditemukan di peta. Coba tulis lebih '
+                              'ringkas (jalan, kecamatan, kota) atau geser peta '
+                              'manual.',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.danger,
+                                  height: 1.35),
+                            )
+                          : Text(
+                              'Ketik alamat, peta ikut bergeser. Atau geser peta, '
+                              'alamat terisi otomatis.',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                    ),
+                    _buildMap(),
+                    const SizedBox(height: 14),
+                    _buildLocationDetail(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -716,13 +836,13 @@ class _EditPetshopProfileScreenState extends State<EditPetshopProfileScreen> {
 /// jarak supaya tidak menempel ke tepi layar.
 class _BottomActionBar extends StatelessWidget {
   final String label;
-  final Color color;
+  final MitraTypeInfo info;
   final bool loading;
   final VoidCallback? onPressed;
 
   const _BottomActionBar({
     required this.label,
-    required this.color,
+    required this.info,
     required this.loading,
     required this.onPressed,
   });
@@ -734,7 +854,7 @@ class _BottomActionBar extends StatelessWidget {
         color: AppColors.surface,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
+            color: AppColors.brown.withValues(alpha: 0.07),
             blurRadius: 16,
             offset: const Offset(0, -4),
           ),
@@ -751,20 +871,16 @@ class _BottomActionBar extends StatelessWidget {
             child: ElevatedButton(
               onPressed: onPressed,
               style: ElevatedButton.styleFrom(
-                backgroundColor: color,
-                foregroundColor: Colors.white,
+                backgroundColor: info.color,
+                foregroundColor: info.onColor,
+                disabledBackgroundColor: info.color.withValues(alpha: 0.7),
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
               child: loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
+                  ? PawLoader(size: 14, color: info.onColor)
                   : Text(
                       label,
                       style: const TextStyle(

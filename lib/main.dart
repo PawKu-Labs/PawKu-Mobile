@@ -7,6 +7,7 @@ import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/notification_service.dart';
 import 'package:pawku/core/reminder_alarm_service.dart';
 import 'package:pawku/core/routes/app_routes.dart';
+import 'package:pawku/core/app_transitions.dart';
 import 'package:pawku/features/auth/splash_screen.dart';
 import 'firebase_options.dart';
 
@@ -47,7 +48,11 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'PawKu',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+
+      // Transisi halus untuk semua halaman + indikator loading tanpa lingkaran
+      theme: AppTheme.lightTheme.copyWith(
+        pageTransitionsTheme: appPageTransitionsTheme,
+      ),
 
       // Halaman awal: SplashScreen yang menampilkan logo PawKu
       home: const SplashScreen(),

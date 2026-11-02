@@ -26,11 +26,11 @@ class GoogleAuthService {
   /// WEB client ID dari Google Cloud Console (tipe "Web application").
   /// Client ID yang sama harus diisi di Supabase -> Auth -> Providers -> Google.
   static const String webClientId =
-      '173015985526-lkftk1sjicr0qu886fql59th066pe2h1.apps.googleusercontent.com';
+      '245922642217-is607qpr08r16a5t5aaukq3i9cbauh42.apps.googleusercontent.com';
 
   /// iOS client ID dari Google Cloud Console (tipe "iOS").
   static const String iosClientId =
-      'GANTI_DENGAN_IOS_CLIENT_ID.apps.googleusercontent.com';
+      '245922642217-oja6eue7p9oniu52vq9v5pngik8q2saj.apps.googleusercontent.com';
 
   /// Hanya dipakai untuk jalur web / fallback OAuth browser.
   static const String oauthRedirectUrl = 'io.pawku.app://login-callback/';

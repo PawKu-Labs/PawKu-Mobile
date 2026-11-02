@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 
 /// Empat jenis Mitra PawKu. [code] sama persis dengan isi kolom
-/// mitras.mitra_type di database.
+/// mitras.mitra_type di database (nilainya tidak boleh diubah, hanya nama
+/// tampilan di bawah yang boleh).
 enum MitraType { shop, health, hotel, grooming }
 
 extension MitraTypeX on MitraType {
@@ -30,14 +31,14 @@ extension MitraTypeX on MitraType {
 
   String get label => switch (this) {
         MitraType.shop => 'Paw Shop',
-        MitraType.health => 'Paw Health',
+        MitraType.health => 'Paw Clinic',
         MitraType.hotel => 'Paw Hotel',
         MitraType.grooming => 'Paw Grooming',
       };
 
   String get shortLabel => switch (this) {
         MitraType.shop => 'Shop',
-        MitraType.health => 'Health',
+        MitraType.health => 'Clinic',
         MitraType.hotel => 'Hotel',
         MitraType.grooming => 'Grooming',
       };

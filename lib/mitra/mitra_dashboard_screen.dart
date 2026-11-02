@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/premium/premium_gate.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/widgets/mitra_home_tab.dart';
@@ -41,6 +42,10 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
   int _currentIndex = 0;
   late List<Widget> _tabs;
 
+  /// Dinaikkan saat status premium berubah, supaya PremiumGate dibuat ulang
+  /// dan memuat status terbaru.
+  int _premiumVersion = 0;
+
   @override
   void initState() {
     super.initState();
@@ -54,11 +59,23 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
         petshop: _petshop,
         onOpenBookings: () => _select(1),
         onOpenServices: () => _select(2),
+        onPremiumChanged: _onPremiumChanged,
       ),
-      MitraBookingsTab(petshop: _petshop),
+      PremiumGate(
+        key: ValueKey(_premiumVersion),
+        mitraId: _petshop.id,
+        child: MitraBookingsTab(petshop: _petshop),
+      ),
       MitraServicesTab(petshop: _petshop),
       MitraProfileTab(petshop: _petshop, onPetshopUpdated: _refreshPetshop),
     ];
+  }
+
+  void _onPremiumChanged() {
+    setState(() {
+      _premiumVersion++;
+      _buildTabs();
+    });
   }
 
   /// Dipanggil MitraProfileTab setelah balik dari Edit Profil atau
@@ -143,7 +160,7 @@ class _MitraContextBar extends StatelessWidget {
             width: 8,
             height: 8,
             decoration: const BoxDecoration(
-              color: AppColors.petshop,
+              color: AppColors.primary,
               shape: BoxShape.circle,
             ),
           ),
@@ -156,6 +173,7 @@ class _MitraContextBar extends StatelessWidget {
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
+                color: AppColors.textPrimary,
               ),
             ),
           ),
@@ -165,7 +183,7 @@ class _MitraContextBar extends StatelessWidget {
             label: const Text('Ganti'),
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
-              foregroundColor: AppColors.petshop,
+              foregroundColor: AppColors.primary,
             ),
           ),
         ],
@@ -213,7 +231,7 @@ class _MitraFloatingNav extends StatelessWidget {
         border: Border.all(color: AppColors.divider.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
+            color: AppColors.brown.withValues(alpha: 0.08),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -271,7 +289,7 @@ class _NavItem extends StatelessWidget {
             height: 44,
             padding: EdgeInsets.symmetric(horizontal: selected ? 14 : 10),
             decoration: BoxDecoration(
-              color: selected ? AppColors.petshop : Colors.transparent,
+              color: selected ? AppColors.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(

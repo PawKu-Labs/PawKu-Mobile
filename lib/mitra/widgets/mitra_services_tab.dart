@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 import 'package:pawku/mitra/manage_slots_screen.dart';
 import 'package:pawku/mitra/add_service_screen.dart';
 
-/// FR-23: kelola daftar layanan beserta harga dan slot tersedia
+/// FR-23: kelola daftar layanan beserta harga, foto, dan slot tersedia
 class MitraServicesTab extends StatefulWidget {
   final Petshop petshop;
   const MitraServicesTab({super.key, required this.petshop});
@@ -81,12 +82,14 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
     });
   }
 
-  Future<void> _openAddScreen() async {
+  /// Buka form layanan: kosong = tambah baru, diisi = edit layanan itu.
+  Future<void> _openForm([PetshopService? existing]) async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => AddServiceScreen(
           petshopId: widget.petshop.id,
           mitraType: widget.petshop.mitraType,
+          existing: existing,
         ),
       ),
     );
@@ -101,6 +104,8 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
   }
 
   Future<void> _delete(PetshopService s) async {
+    // Booking aktif (menunggu, dikonfirmasi, dilayani) menghalangi hapus.
+    // Riwayat yang sudah selesai atau kedaluwarsa tidak menghalangi.
     final hasActive = await _service.serviceHasActiveBookings(s.id);
     if (hasActive) {
       if (mounted) {
@@ -128,9 +133,10 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Layanan'),
         content: Text(
-            'Hapus "${s.name}"? Slot jadwal yang terkait juga ikut terhapus.\n\n'
-            'Kalau layanan ini sudah pernah dibooking, layanan hanya '
-            'dinonaktifkan supaya riwayat booking tetap aman.'),
+            'Hapus "${s.name}" secara permanen?\n\n'
+            'Jadwal atau slot layanan ini ikut terhapus. Riwayat booking yang '
+            'sudah ada tetap tersimpan di riwayat pemilik kucing dan laporanmu, '
+            'lengkap dengan nama dan harga saat dipesan.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -146,28 +152,13 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
     try {
       await _service.deleteService(s.id);
+      // Foto layanan di penyimpanan ikut dibersihkan (kegagalan diabaikan).
+      await _service.removeStoredPhotos(s.photoUrls);
+      _snack('"${s.name}" dihapus.');
       _load();
     } on PostgrestException catch (e) {
-      if (e.code == '23503') {
-        // Foreign key: masih ada riwayat booking (dibatalkan/ditolak/
-        // kedaluwarsa/selesai) yang menunjuk ke slot layanan ini.
-        // Hapus permanen ditolak database, jadi cukup dinonaktifkan.
-        try {
-          if (s.isActive) {
-            await _service.toggleService(s.id, false);
-            _snack('"${s.name}" punya riwayat booking, jadi dinonaktifkan '
-                '(bukan dihapus) supaya riwayat tetap aman.');
-          } else {
-            _snack('"${s.name}" tidak bisa dihapus permanen karena punya '
-                'riwayat booking. Layanan ini sudah nonaktif.');
-          }
-          _load();
-        } catch (e2) {
-          _snack('Gagal menonaktifkan: $e2');
-        }
-      } else {
-        _snack('Gagal menghapus: $e');
-      }
+      // Pesan dari penjaga di database (mis. masih ada booking aktif).
+      _snack(e.message);
     } catch (e) {
       _snack('Gagal menghapus: $e');
     }
@@ -175,7 +166,12 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
 
   Future<void> _openSlots(PetshopService s) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ManageSlotsScreen(service: s)),
+      MaterialPageRoute(
+        builder: (_) => ManageSlotsScreen(
+          service: s,
+          mitraType: widget.petshop.mitraType,
+        ),
+      ),
     );
     _load();
   }
@@ -185,7 +181,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: _info.color,
-        onPressed: _openAddScreen,
+        onPressed: () => _openForm(),
         icon: const Icon(Icons.add),
         label: const Text('Layanan'),
       ),
@@ -193,7 +189,7 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: PawLoader(size: 28));
           }
           if (snapshot.hasError) {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -255,22 +251,9 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                   child: Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: s.isActive
-                                ? style.soft
-                                : AppColors.dotInactive.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Icon(style.icon,
-                              size: 23,
-                              color: s.isActive
-                                  ? style.color
-                                  : AppColors.textSecondary),
-                        ),
+                        _ServiceThumb(service: s, style: style),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -278,13 +261,22 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                             children: [
                               Row(
                                 children: [
-                                  Expanded(
+                                  Flexible(
                                     child: Text(s.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 14)),
                                   ),
-                                  if (!s.isActive)
+                                  if (_isHotel &&
+                                      (s.roomClass ?? '').isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    _MiniTag(
+                                        text: s.roomClass!, color: style.color),
+                                  ],
+                                  if (!s.isActive) ...[
+                                    const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 3),
@@ -297,43 +289,88 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                                       child: const Text('Nonaktif',
                                           style: TextStyle(fontSize: 10)),
                                     ),
+                                  ],
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                [
-                                  _isHotel ? '${s.priceLabel} / malam' : s.priceLabel,
-                                  if (!_isHotel && s.durationMinutes != null)
-                                    '${s.durationMinutes} menit',
-                                  if (_info.usesCapacity && s.capacity != null)
-                                    '${s.capacity} ${_info.capacityLabel.toLowerCase()}',
-                                ].join(' • '),
+                                _isHotel
+                                    ? '${s.priceLabel} / kucing / malam'
+                                    : [
+                                        s.priceLabel,
+                                        if (s.durationMinutes != null)
+                                          '${s.durationMinutes} menit',
+                                      ].join(' • '),
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
-                              const SizedBox(height: 10),
-                              if (!_isHotel)
-                              InkWell(
-                                onTap: () => _openSlots(s),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.schedule_rounded,
-                                        size: 14, color: style.color),
-                                    const SizedBox(width: 4),
-                                    Text('Lihat & atur jadwal',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: style.color)),
-                                  ],
+                              if (_isHotel) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  s.capacity == null
+                                      ? 'Jumlah kamar belum diatur'
+                                      : '${s.capacity} kamar × ${s.catsPerRoom ?? 1} kucing',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
                                 ),
-                              ),
+                                if (s.facilities.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final f in s.facilities.take(3))
+                                        _MiniTag(
+                                            text: f,
+                                            color: AppColors.textSecondary),
+                                      if (s.facilities.length > 3)
+                                        _MiniTag(
+                                            text: '+${s.facilities.length - 3}',
+                                            color: AppColors.textSecondary),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                              // Pengingat: layanan berfoto lebih menarik dan
+                              // diutamakan di "Layanan Pilihan" katalog.
+                              if (s.photoUrls.isEmpty && s.isActive) ...[
+                                const SizedBox(height: 8),
+                                GestureDetector(
+                                  onTap: () => _openForm(s),
+                                  child: const _MiniTag(
+                                    text: 'Belum ada foto • ketuk untuk tambah',
+                                    color: AppColors.warning,
+                                  ),
+                                ),
+                              ],
+                              if (!_isHotel) ...[
+                                const SizedBox(height: 10),
+                                InkWell(
+                                  onTap: () => _openSlots(s),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.schedule_rounded,
+                                          size: 14, color: style.color),
+                                      const SizedBox(width: 4),
+                                      Text('Lihat & atur jadwal',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: style.color)),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
                         PopupMenuButton<String>(
                           onSelected: (v) async {
-                            if (v == 'slots') {
+                            if (v == 'edit') {
+                              _openForm(s);
+                            } else if (v == 'slots') {
                               _openSlots(s);
                             } else if (v == 'toggle') {
                               await _service.toggleService(s.id, !s.isActive);
@@ -343,11 +380,15 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
                             }
                           },
                           itemBuilder: (ctx) => [
-                            if (!_isHotel)
                             const PopupMenuItem(
-                              value: 'slots',
-                              child: Text('Kelola Jadwal / Slot'),
+                              value: 'edit',
+                              child: Text('Edit Layanan'),
                             ),
+                            if (!_isHotel)
+                              const PopupMenuItem(
+                                value: 'slots',
+                                child: Text('Kelola Jadwal / Slot'),
+                              ),
                             PopupMenuItem(
                               value: 'toggle',
                               child: Text(s.isActive
@@ -369,6 +410,102 @@ class _MitraServicesTabState extends State<MitraServicesTab> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Foto cover layanan (foto pertama) di kartu; kalau belum ada foto, jatuh
+/// ke ikon seperti sebelumnya. Lencana kecil menunjukkan jumlah foto.
+class _ServiceThumb extends StatelessWidget {
+  final PetshopService service;
+  final _ServiceStyle style;
+  const _ServiceThumb({required this.service, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = service;
+    final iconBox = Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: s.isActive
+            ? style.soft
+            : AppColors.dotInactive.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Icon(style.icon,
+          size: 23,
+          color: s.isActive ? style.color : AppColors.textSecondary),
+    );
+
+    final url = s.coverUrl;
+    if (url == null) return iconBox;
+
+    return Opacity(
+      opacity: s.isActive ? 1 : 0.45,
+      child: SizedBox(
+        width: 56,
+        height: 56,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: Image.network(
+                url,
+                fit: BoxFit.cover,
+                cacheWidth: 300,
+                errorBuilder: (_, __, ___) => iconBox,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : iconBox,
+              ),
+            ),
+            if (s.photoUrls.length > 1)
+              Positioned(
+                right: 3,
+                bottom: 3,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text('${s.photoUrls.length}',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Label kecil berbentuk pil (kelas kamar, fasilitas).
+class _MiniTag extends StatelessWidget {
+  final String text;
+  final Color color;
+  const _MiniTag({required this.text, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style:
+            TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
       ),
     );
   }

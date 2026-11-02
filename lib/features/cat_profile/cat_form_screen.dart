@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
+import 'package:pawku/features/cat_profile/cat_limit_popup.dart';
+import 'package:pawku/features/premium/owner_premium_upgrade_screen.dart';
 
 class CatFormScreen extends StatefulWidget {
   final Cat? existingCat;
@@ -77,6 +80,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
     _isNeutered = cat?.isNeutered ?? false;
     _existingPhotoUrl = cat?.photoUrl;
     _loadBreeds();
+    if (!_isEditing) _checkQuota();
   }
 
   @override
@@ -84,6 +88,23 @@ class _CatFormScreenState extends State<CatFormScreen> {
     _nameController.dispose();
     _customBreedController.dispose();
     super.dispose();
+  }
+
+  /// Kalau akun free sudah penuh, jangan biarkan user mengisi form sia-sia:
+  /// tampilkan popup lalu tutup form. "Berlangganan" membuka layar langganan
+  /// pemilik kucing; "Kembali" menutup form.
+  Future<void> _checkQuota() async {
+    final q = await _catService.getQuota();
+    if (!mounted || q == null || q.canAdd) return;
+    final subscribe = await showCatLimitPopup(context, limit: q.limit ?? 2);
+    if (!mounted) return;
+    if (subscribe) {
+      final changed = await showOwnerPremiumOffer(context);
+      if (!mounted) return;
+      // Premium baru aktif (mis. coba gratis): tetap di form dan lanjut isi.
+      if (changed == true) return;
+    }
+    Navigator.of(context).pop(false);
   }
 
   Future<void> _loadBreeds() async {
@@ -213,6 +234,13 @@ class _CatFormScreenState extends State<CatFormScreen> {
       }
 
       if (mounted) Navigator.of(context).pop(true);
+    } on CatLimitReachedException catch (e) {
+      // Penjaga di database menolak (batas akun gratis): tampilkan popup yang
+      // sama dengan di daftar kucing.
+      if (mounted) {
+        final subscribe = await showCatLimitPopup(context, limit: e.limit);
+        if (subscribe && mounted) await showOwnerPremiumOffer(context);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -240,7 +268,8 @@ class _CatFormScreenState extends State<CatFormScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
+            child: const Text('Hapus',
+                style: TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -334,6 +363,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15.5,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 1),
@@ -362,16 +392,13 @@ class _CatFormScreenState extends State<CatFormScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 30),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            AppColors.primary,
-            AppColors.primary.withValues(alpha: 0.7),
-          ],
+          colors: [AppColors.primary, AppColors.primaryDark],
         ),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
       ),
       child: Stack(
         children: [
@@ -423,7 +450,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
+                              color: AppColors.brown.withValues(alpha: 0.2),
                               blurRadius: 16,
                               offset: const Offset(0, 6),
                             ),
@@ -449,7 +476,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
+                                color: AppColors.brown.withValues(alpha: 0.22),
                                 blurRadius: 8,
                               ),
                             ],
@@ -502,11 +529,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
               suffixIcon: _breedsLoading
                   ? const Padding(
                       padding: EdgeInsets.all(14),
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                      child: PawLoader(size: 9),
                     )
                   : const Icon(Icons.keyboard_arrow_down_rounded,
                       color: AppColors.textSecondary),
@@ -515,7 +538,9 @@ class _CatFormScreenState extends State<CatFormScreen> {
               hasValue ? display : 'Pilih ras kucing',
               style: TextStyle(
                 fontSize: 16,
-                color: hasValue ? null : AppColors.textSecondary,
+                color: hasValue
+                    ? AppColors.textPrimary
+                    : AppColors.textSecondary,
               ),
             ),
           ),
@@ -554,7 +579,8 @@ class _CatFormScreenState extends State<CatFormScreen> {
               hasDate ? _formatDate(_birthDate!) : 'Pilih tanggal',
               style: TextStyle(
                 fontSize: 16,
-                color: hasDate ? null : AppColors.textSecondary,
+                color:
+                    hasDate ? AppColors.textPrimary : AppColors.textSecondary,
               ),
             ),
           ),
@@ -566,21 +592,21 @@ class _CatFormScreenState extends State<CatFormScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: AppColors.vaccine.withValues(alpha: 0.14),
+                color: AppColors.warningSoft,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.celebration_rounded,
-                      size: 16, color: AppColors.vaccine),
+                  const Icon(Icons.celebration_rounded,
+                      size: 16, color: AppColors.warning),
                   const SizedBox(width: 6),
                   Text(
                     'Umurnya ${_ageText(_birthDate!)}',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.vaccine,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                 ],
@@ -593,11 +619,11 @@ class _CatFormScreenState extends State<CatFormScreen> {
   }
 
   Widget _buildNeuteredTile() {
-    final color = AppColors.weightAccent;
+    const color = AppColors.success;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       decoration: BoxDecoration(
-        color: _isNeutered ? color.withValues(alpha: 0.12) : AppColors.background,
+        color: _isNeutered ? AppColors.successSoft : AppColors.background,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: _isNeutered ? color : Colors.transparent,
@@ -618,7 +644,11 @@ class _CatFormScreenState extends State<CatFormScreen> {
               children: [
                 const Text(
                   'Sudah Steril',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -647,7 +677,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.07),
+            color: AppColors.brown.withValues(alpha: 0.08),
             blurRadius: 18,
             offset: const Offset(0, -4),
           ),
@@ -670,14 +700,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
               ),
               onPressed: _isSaving ? null : _handleSave,
               child: _isSaving
-                  ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
+                  ? const PawLoader(size: 14, color: Colors.white)
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -754,21 +777,22 @@ class _CatFormScreenState extends State<CatFormScreen> {
                       title: 'Hari spesial',
                       subtitle: 'Kapan si manis lahir?',
                       icon: Icons.cake_rounded,
-                      color: AppColors.vaccine,
+                      color: AppColors.warning,
                       child: _buildBirthDateField(),
                     ),
                     _card(
                       title: 'Dia cowok atau cewek?',
                       subtitle: 'Pilih jenis kelaminnya',
                       icon: Icons.wc_rounded,
-                      color: AppColors.bathing,
+                      color: AppColors.info,
                       child: Row(
                         children: [
                           Expanded(
                             child: _GenderCard(
                               label: 'Jantan',
                               icon: Icons.male_rounded,
-                              color: AppColors.bathing,
+                              color: AppColors.info,
+                              softColor: AppColors.infoSoft,
                               selected: _gender == 'jantan',
                               onTap: _isSaving
                                   ? null
@@ -780,7 +804,8 @@ class _CatFormScreenState extends State<CatFormScreen> {
                             child: _GenderCard(
                               label: 'Betina',
                               icon: Icons.female_rounded,
-                              color: AppColors.pregnancy,
+                              color: AppColors.primary,
+                              softColor: AppColors.primarySoft,
                               selected: _gender == 'betina',
                               onTap: _isSaving
                                   ? null
@@ -794,7 +819,7 @@ class _CatFormScreenState extends State<CatFormScreen> {
                       title: 'Kesehatan',
                       subtitle: 'Status sterilisasi',
                       icon: Icons.favorite_rounded,
-                      color: AppColors.weightAccent,
+                      color: AppColors.success,
                       child: _buildNeuteredTile(),
                     ),
                   ],
@@ -813,6 +838,7 @@ class _GenderCard extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
+  final Color softColor;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -820,6 +846,7 @@ class _GenderCard extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.color,
+    required this.softColor,
     required this.selected,
     required this.onTap,
   });
@@ -829,7 +856,7 @@ class _GenderCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       decoration: BoxDecoration(
-        color: selected ? color.withValues(alpha: 0.14) : AppColors.background,
+        color: selected ? softColor : AppColors.background,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: selected ? color : Colors.transparent,
@@ -864,7 +891,7 @@ class _GenderCard extends StatelessWidget {
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 14.5,
-                    color: selected ? color : null,
+                    color: selected ? color : AppColors.textPrimary,
                   ),
                 ),
               ],
@@ -931,8 +958,11 @@ class _BreedSheetState extends State<_BreedSheet> {
                   const Expanded(
                     child: Text(
                       'Pilih Ras Kucing',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                   if (widget.selected != null && widget.selected != _kOther)
@@ -957,6 +987,15 @@ class _BreedSheetState extends State<_BreedSheet> {
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide:
+                        const BorderSide(color: AppColors.primary, width: 2),
                   ),
                 ),
               ),
@@ -984,9 +1023,7 @@ class _BreedSheetState extends State<_BreedSheet> {
                         return ListTile(
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16)),
-                          tileColor: isSel
-                              ? AppColors.primary.withValues(alpha: 0.1)
-                              : null,
+                          tileColor: isSel ? AppColors.primarySoft : null,
                           leading: Container(
                             width: 38,
                             height: 38,
@@ -1002,6 +1039,7 @@ class _BreedSheetState extends State<_BreedSheet> {
                             style: TextStyle(
                               fontWeight:
                                   isSel ? FontWeight.w800 : FontWeight.w600,
+                              color: AppColors.textPrimary,
                             ),
                           ),
                           trailing: isSel
@@ -1020,7 +1058,7 @@ class _BreedSheetState extends State<_BreedSheet> {
                 color: AppColors.surface,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
+                    color: AppColors.brown.withValues(alpha: 0.07),
                     blurRadius: 10,
                     offset: const Offset(0, -3),
                   ),
@@ -1032,7 +1070,7 @@ class _BreedSheetState extends State<_BreedSheet> {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                   tileColor: widget.selected == _kOther
-                      ? AppColors.primary.withValues(alpha: 0.1)
+                      ? AppColors.primarySoft
                       : AppColors.background,
                   leading: Container(
                     width: 38,
@@ -1045,7 +1083,9 @@ class _BreedSheetState extends State<_BreedSheet> {
                         size: 18, color: Colors.white),
                   ),
                   title: const Text('Lainnya (ketik sendiri)',
-                      style: TextStyle(fontWeight: FontWeight.w800)),
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary)),
                   subtitle: const Text('Ras tidak ada di daftar'),
                   onTap: () => Navigator.pop(context, _kOther),
                 ),

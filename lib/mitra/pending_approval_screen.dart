@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
-import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 
 /// Ditampilkan kalau pengajuan mitra masih 'pending' atau ditolak Admin
@@ -16,11 +15,18 @@ class PendingApprovalScreen extends StatefulWidget {
   final Petshop petshop;
   final VoidCallback onRefresh;
   final VoidCallback? onBack;
+
+  /// Hanya dipakai untuk pengajuan yang ditolak: buka form perbaikan lalu
+  /// ajukan ulang, atau hapus pendaftarannya.
+  final VoidCallback? onResubmit;
+  final VoidCallback? onDelete;
   const PendingApprovalScreen({
     super.key,
     required this.petshop,
     required this.onRefresh,
     this.onBack,
+    this.onResubmit,
+    this.onDelete,
   });
 
   @override
@@ -42,12 +48,6 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
     if (mounted) setState(() => _checking = false);
   }
 
-  Future<void> _logout() async {
-    await supabase.auth.signOut();
-    if (!mounted) return;
-    Navigator.of(context).pushNamedAndRemoveUntil('/login', (r) => false);
-  }
-
   @override
   Widget build(BuildContext context) {
     final accent = _isRejected ? AppColors.danger : AppColors.warning;
@@ -60,7 +60,7 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _TopBar(onBack: widget.onBack, onLogout: _logout),
+            _TopBar(onBack: widget.onBack),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
@@ -84,8 +84,9 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _isRejected
-                        ? 'Mitra ini belum bisa aktif. Hubungi Admin untuk '
-                            'tahu alasannya, lalu ajukan ulang bila perlu.'
+                        ? 'Mitra ini belum bisa aktif. Perbaiki datanya sesuai '
+                            'alasan dari Admin lalu ajukan ulang, atau hapus '
+                            'pendaftaran ini kalau tidak jadi.'
                         : 'Admin sedang memeriksa data usahamu. Begitu '
                             'disetujui, dashboard mitra langsung terbuka.',
                     style: Theme.of(context).textTheme.bodyMedium,
@@ -97,11 +98,47 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
                     const SizedBox(height: 16),
                     _ReasonCard(reason: widget.petshop.rejectionReason),
                   ],
+                  if (!_isRejected &&
+                      (widget.petshop.ownerNote ?? '').trim().isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _OwnerNoteCard(note: widget.petshop.ownerNote!.trim()),
+                  ],
                   const SizedBox(height: 16),
-                  _ProgressCard(isRejected: _isRejected, accent: accent),
+                  _ProgressCard(
+                    isRejected: _isRejected,
+                    accent: accent,
+                    resubmitted: widget.petshop.resubmittedAt != null,
+                  ),
                   const SizedBox(height: 16),
                   _NextStepsCard(isRejected: _isRejected),
                   const SizedBox(height: 24),
+                  if (_isRejected && widget.onResubmit != null) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        style:
+                            ElevatedButton.styleFrom(backgroundColor: accent),
+                        onPressed: widget.onResubmit,
+                        icon: const Icon(Icons.edit_note_rounded, size: 20),
+                        label: const Text('Perbaiki & Ajukan Ulang'),
+                      ),
+                    ),
+                    if (widget.onDelete != null) ...[
+                      const SizedBox(height: 4),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton.icon(
+                          onPressed: widget.onDelete,
+                          style: TextButton.styleFrom(
+                              foregroundColor: AppColors.danger),
+                          icon: const Icon(Icons.delete_outline_rounded,
+                              size: 18),
+                          label: const Text('Hapus Pendaftaran'),
+                        ),
+                      ),
+                    ],
+                  ] else
                   SizedBox(
                     width: double.infinity,
                     height: 50,
@@ -145,11 +182,11 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
 
 class _TopBar extends StatelessWidget {
   final VoidCallback? onBack;
-  final VoidCallback onLogout;
-  const _TopBar({required this.onBack, required this.onLogout});
+  const _TopBar({required this.onBack});
 
   @override
   Widget build(BuildContext context) {
+    // Keluar akun ada di tab Pengaturan, bukan di sini.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(
@@ -159,13 +196,9 @@ class _TopBar extends StatelessWidget {
               tooltip: 'Kembali',
               icon: const Icon(Icons.arrow_back_rounded, size: 22),
               onPressed: onBack,
-            ),
-          const Spacer(),
-          IconButton(
-            tooltip: 'Keluar',
-            icon: const Icon(Icons.logout, size: 20),
-            onPressed: onLogout,
-          ),
+            )
+          else
+            const SizedBox(height: 48),
         ],
       ),
     );
@@ -262,6 +295,42 @@ class _ShopCard extends StatelessWidget {
   }
 }
 
+/// Catatan yang dikirim pemilik ke Admin saat mengajukan ulang (tampil
+/// selama pengajuan ulang masih ditinjau).
+class _OwnerNoteCard extends StatelessWidget {
+  final String note;
+  const _OwnerNoteCard({required this.note});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.sticky_note_2_outlined,
+                  size: 18, color: AppColors.textSecondary),
+              SizedBox(width: 8),
+              Text('Catatanmu untuk Admin',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(note, style: const TextStyle(fontSize: 13.5, height: 1.45)),
+        ],
+      ),
+    );
+  }
+}
+
 /// Alasan penolakan dari Admin. Pengajuan lama yang ditolak sebelum alasan
 /// dicatat tidak punya alasan, jadi ada teks cadangan.
 class _ReasonCard extends StatelessWidget {
@@ -312,13 +381,18 @@ class _ReasonCard extends StatelessWidget {
 class _ProgressCard extends StatelessWidget {
   final bool isRejected;
   final Color accent;
-  const _ProgressCard({required this.isRejected, required this.accent});
+  final bool resubmitted;
+  const _ProgressCard({
+    required this.isRejected,
+    required this.accent,
+    this.resubmitted = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final steps = <_StepData>[
-      const _StepData(
-        title: 'Pengajuan terkirim',
+      _StepData(
+        title: resubmitted ? 'Pengajuan ulang terkirim' : 'Pengajuan terkirim',
         subtitle: 'Data usaha sudah diterima',
         state: _StepState.done,
       ),
@@ -481,8 +555,8 @@ class _NextStepsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = isRejected
         ? const [
-            (Icons.support_agent_rounded, 'Tanya Admin soal alasan penolakan'),
-            (Icons.edit_note_rounded, 'Perbaiki data usaha, lalu ajukan ulang'),
+            (Icons.fact_check_outlined, 'Baca alasan penolakan dari Admin'),
+            (Icons.edit_note_rounded, 'Perbaiki data sesuai alasan, lalu ajukan ulang'),
           ]
         : const [
             (Icons.notifications_active_outlined,

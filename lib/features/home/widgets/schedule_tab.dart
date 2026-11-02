@@ -13,6 +13,13 @@ import 'package:pawku/features/health_tracker/vaccine_calculator_screen.dart';
 
 /// Tab Jadwal — menampilkan semua pengingat aktif dari seluruh kucing
 /// milik user (tabel reminders), plus pintu masuk buat bikin jadwal baru.
+///
+/// Warna kategori memakai palet tema yang sama dengan dashboard mitra:
+///  - Makan & Mandi  -> primary (oranye)
+///  - Vaksin         -> success (hijau)
+///  - Berat badan    -> info (biru)
+///  - Kehamilan      -> warning (amber)
+/// Warna di daftar jadwal aktif mengikuti warna kartu kategorinya.
 class ScheduleTab extends StatefulWidget {
   const ScheduleTab({super.key});
 
@@ -59,12 +66,10 @@ class _ScheduleTabState extends State<ScheduleTab> {
 
   Color _colorFor(String type) {
     switch (type) {
-      case 'feeding':
-        return AppColors.feeding;
-      case 'bathing':
-        return AppColors.bathing;
       case 'weight_update':
-        return AppColors.weightAccent;
+        return AppColors.info;
+      case 'feeding':
+      case 'bathing':
       default:
         return AppColors.primary;
     }
@@ -107,7 +112,9 @@ class _ScheduleTabState extends State<ScheduleTab> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          );
         }
         if (snapshot.hasError) {
           return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -115,6 +122,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
         final data = snapshot.data!;
 
         return RefreshIndicator(
+          color: AppColors.primary,
           onRefresh: () async => _load(),
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -221,6 +229,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     Text(
@@ -228,6 +237,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     Text(
@@ -262,37 +272,37 @@ class _ScheduleTabState extends State<ScheduleTab> {
         children: [
           _ScheduleTypeCard(
             icon: Icons.restaurant_rounded,
-            color: AppColors.feeding,
-            colorSoft: AppColors.feedingSoft,
+            color: AppColors.primary,
+            colorSoft: AppColors.primarySoft,
             title: 'Jadwal Makan & Mandi',
             onTap: () => _goWithCatPicker(cats, (c) => ReminderScreen(cat: c)),
           ),
           _ScheduleTypeCard(
             icon: Icons.vaccines_rounded,
-            color: AppColors.vaccine,
-            colorSoft: AppColors.vaccineSoft,
+            color: AppColors.success,
+            colorSoft: AppColors.successSoft,
             title: 'Jadwal Vaksin',
             onTap: () => _goWithCatPicker(cats, (c) => VaccineScreen(cat: c)),
           ),
           _ScheduleTypeCard(
             icon: Icons.calculate_rounded,
-            color: AppColors.vaccine,
-            colorSoft: AppColors.vaccineSoft,
+            color: AppColors.success,
+            colorSoft: AppColors.successSoft,
             title: 'Kalkulator Vaksin',
             onTap: () =>
                 _goWithCatPicker(cats, (c) => VaccineCalculatorScreen(cat: c)),
           ),
           _ScheduleTypeCard(
             icon: Icons.monitor_weight_rounded,
-            color: AppColors.weightAccent,
-            colorSoft: AppColors.weightAccentSoft,
+            color: AppColors.info,
+            colorSoft: AppColors.infoSoft,
             title: 'Catat Berat Badan',
             onTap: () => _goWithCatPicker(cats, (c) => WeightScreen(cat: c)),
           ),
           _ScheduleTypeCard(
             icon: Icons.child_care_rounded,
-            color: AppColors.pregnancy,
-            colorSoft: AppColors.pregnancySoft,
+            color: AppColors.warning,
+            colorSoft: AppColors.warningSoft,
             title: 'Kalkulator Kehamilan',
             onTap: () => _goWithCatPicker(cats, (c) => PregnancyScreen(cat: c)),
           ),
@@ -396,6 +406,7 @@ class _ScheduleTypeCard extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                   fontSize: 12.5,
                   height: 1.2,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ],

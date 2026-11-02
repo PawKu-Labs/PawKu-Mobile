@@ -9,8 +9,6 @@ class MitraPromoCard extends StatelessWidget {
   final VoidCallback onTap;
   const MitraPromoCard({super.key, required this.onTap});
 
-  static const _gold = Color(0xFFFFD43B);
-
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
@@ -32,18 +30,11 @@ class MitraPromoCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary, Color(0xFF9775FA)],
+          colors: [AppColors.primary, AppColors.brown],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
@@ -68,7 +59,7 @@ class MitraPromoCard extends StatelessWidget {
                 child: Icon(
                   Icons.pets_rounded,
                   size: 110,
-                  color: Colors.white.withValues(alpha: 0.12),
+                  color: Colors.white.withValues(alpha: 0.18),
                 ),
               ),
             ),
@@ -113,11 +104,11 @@ class MitraPromoCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  const Text(
                     'Gabung jadi Mitra PawKu dan kenalkan usahamu ke '
                     'pemilik kucing di sekitarmu.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: Colors.white,
                       fontSize: 13.5,
                       height: 1.4,
                     ),
@@ -143,7 +134,7 @@ class MitraPromoCard extends StatelessWidget {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
-                        foregroundColor: AppColors.primary,
+                        foregroundColor: AppColors.brown,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -208,13 +199,13 @@ class MitraPromoCard extends StatelessWidget {
 
   Widget _benefit(String text) => Row(
         children: [
-          const Icon(Icons.check_circle_rounded, size: 17, color: _gold),
+          const Icon(Icons.check_circle_rounded, size: 17, color: Colors.white),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.95),
+              style: const TextStyle(
+                color: Colors.white,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),

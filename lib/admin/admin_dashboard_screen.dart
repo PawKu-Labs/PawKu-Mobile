@@ -4,6 +4,7 @@ import 'package:pawku/admin/widgets/admin_home_tab.dart';
 import 'package:pawku/admin/widgets/petshop_approval_tab.dart';
 import 'package:pawku/admin/widgets/manage_admins_tab.dart';
 import 'package:pawku/admin/widgets/admin_profile_tab.dart';
+import 'package:pawku/admin/widgets/banner_manager_tab.dart';
 
 const double _kNavBarHeight = 56;
 const double _kNavGapAboveSystemInset = 16;
@@ -27,6 +28,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late final List<Widget> _tabs = [
     const AdminHomeTab(),
     PetshopApprovalTab(isSuperAdmin: _isSuperAdmin),
+    const BannerManagerTab(),
     if (_isSuperAdmin) const ManageAdminsTab(),
     AdminProfileTab(role: widget.role),
   ];
@@ -34,6 +36,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   static const _destinations = [
     _NavItem(Icons.dashboard_outlined, Icons.dashboard, 'Monitoring'),
     _NavItem(Icons.fact_check_outlined, Icons.fact_check, 'Persetujuan'),
+    _NavItem(Icons.photo_library_outlined, Icons.photo_library, 'Banner'),
     _NavItem(Icons.admin_panel_settings_outlined,
         Icons.admin_panel_settings, 'Kelola Admin'),
     _NavItem(Icons.person_outline, Icons.person, 'Profil'),
@@ -44,8 +47,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final items = [
       _destinations[0],
       _destinations[1],
-      if (_isSuperAdmin) _destinations[2],
-      _destinations[3],
+      _destinations[2],
+      if (_isSuperAdmin) _destinations[3],
+      _destinations[4],
     ];
 
     final bottomSafeInset = MediaQuery.of(context).padding.bottom;

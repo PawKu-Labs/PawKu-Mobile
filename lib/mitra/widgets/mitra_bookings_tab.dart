@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/mitra/mitra_type_style.dart';
 import 'package:pawku/mitra/services/mitra_service.dart';
 
 /// FR-24, FR-25: lihat & kelola booking/antrian masuk, ubah status.
@@ -9,6 +11,9 @@ import 'package:pawku/mitra/services/mitra_service.dart';
 /// atau menunggu/dikonfirmasi -> ditolak, dilayani -> dibatalkan,
 /// menunggu -> dibatalkan (oleh pemilik kucing), dan kedaluwarsa
 /// (otomatis oleh sistem kalau tidak direspons sampai jam slot lewat).
+///
+/// Warna aksen mengikuti jenis Mitra (kuning / pink / ungu / biru), sama
+/// dengan kartu di tab Layanan.
 class MitraBookingsTab extends StatefulWidget {
   final Petshop petshop;
   const MitraBookingsTab({super.key, required this.petshop});
@@ -47,6 +52,8 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
 
   /// id booking -> akun pemilik. Diisi setiap kali daftar booking dimuat.
   Map<String, _Owner> _owners = {};
+
+  MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -119,12 +126,14 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
     return result;
   }
 
+  /// Warna status. "Dikonfirmasi" memakai warna jenis Mitra supaya
+  /// halaman ini terasa menyatu dengan Paw Shop / Clinic / Hotel / Grooming.
   Color _statusColor(String status) {
     switch (status) {
       case 'menunggu':
         return AppColors.feeding;
       case 'dikonfirmasi':
-        return AppColors.booking;
+        return _info.deep;
       case 'dilayani':
         return AppColors.bathing;
       case 'selesai':
@@ -169,6 +178,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
     required String title,
     required String message,
     required String confirmLabel,
+    Color? onColor,
   }) async {
     final result = await showDialog<bool>(
       context: context,
@@ -232,7 +242,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 46),
                         backgroundColor: color,
-                        foregroundColor: Colors.white,
+                        foregroundColor: onColor ?? Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -280,9 +290,11 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
   }
 
   Future<void> _onTerimaTap(Booking b) async {
+    final info = _info;
     final ok = await _confirm(
       icon: Icons.check_circle_rounded,
-      color: AppColors.booking,
+      color: info.color,
+      onColor: info.onColor,
       title: 'Terima Booking?',
       message: b.isStay
           ? '${_who(b)}, akan dikonfirmasi.'
@@ -356,6 +368,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
 
     return _BookingCard(
       booking: b,
+      info: _info,
       color: color,
       owner: owner,
       dateLabel: date,
@@ -368,6 +381,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
   }
 
   Widget _buildEmpty() {
+    final info = _info;
     String title;
     String subtitle;
     switch (_filter) {
@@ -396,12 +410,11 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
             Container(
               width: 84,
               height: 84,
-              decoration: const BoxDecoration(
-                color: AppColors.bookingSoft,
+              decoration: BoxDecoration(
+                color: info.soft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.inbox_rounded,
-                  size: 36, color: AppColors.booking),
+              child: Icon(Icons.inbox_rounded, size: 36, color: info.color),
             ),
             const SizedBox(height: 16),
             Text(title, style: Theme.of(context).textTheme.headlineSmall),
@@ -419,11 +432,13 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final info = _info;
+
     return FutureBuilder<List<Booking>>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return Center(child: PawLoader(size: 26, color: info.color));
         }
         if (snapshot.hasError) {
           return Center(child: Text('Gagal memuat: ${snapshot.error}'));
@@ -458,6 +473,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
         }
 
         return RefreshIndicator(
+          color: info.color,
           onRefresh: () async => _load(),
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -488,10 +504,12 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _StatTile(
-                      label: 'Dilayani',
+                      label: info.code == 'PAW_HOTEL' ? 'Menginap' : 'Dilayani',
                       count: serving,
                       color: _statusColor('dilayani'),
-                      icon: Icons.content_cut_rounded,
+                      icon: info.code == 'PAW_HOTEL'
+                          ? Icons.hotel_rounded
+                          : Icons.content_cut_rounded,
                     ),
                   ),
                 ],
@@ -509,6 +527,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                       label: 'Aktif',
                       count: activeCount,
                       selected: _filter == 'aktif',
+                      info: info,
                       onTap: () => setState(() => _filter = 'aktif'),
                     ),
                     const SizedBox(width: 8),
@@ -516,6 +535,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                       label: 'Selesai',
                       count: doneCount,
                       selected: _filter == 'selesai',
+                      info: info,
                       onTap: () => setState(() => _filter = 'selesai'),
                     ),
                     const SizedBox(width: 8),
@@ -523,6 +543,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                       label: 'Batal',
                       count: cancelledCount,
                       selected: _filter == 'batal',
+                      info: info,
                       onTap: () => setState(() => _filter = 'batal'),
                     ),
                     const SizedBox(width: 8),
@@ -530,6 +551,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
                       label: 'Semua',
                       count: all.length,
                       selected: _filter == 'semua',
+                      info: info,
                       onTap: () => setState(() => _filter = 'semua'),
                     ),
                   ],
@@ -554,6 +576,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
 /// pemilik, catatan, dan tombol aksi sesuai status.
 class _BookingCard extends StatelessWidget {
   final Booking booking;
+  final MitraTypeInfo info;
   final Color color;
   final _Owner? owner;
   final String? dateLabel;
@@ -565,6 +588,7 @@ class _BookingCard extends StatelessWidget {
 
   const _BookingCard({
     required this.booking,
+    required this.info,
     required this.color,
     required this.owner,
     required this.dateLabel,
@@ -575,10 +599,11 @@ class _BookingCard extends StatelessWidget {
     required this.onCancel,
   });
 
-  ButtonStyle _filled(Color c) => ElevatedButton.styleFrom(
+  ButtonStyle _filled(Color c, {Color fg = Colors.white}) =>
+      ElevatedButton.styleFrom(
         minimumSize: const Size(0, 46),
         backgroundColor: c,
-        foregroundColor: Colors.white,
+        foregroundColor: fg,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       );
@@ -636,13 +661,13 @@ class _BookingCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: info.soft,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.textSecondary),
+          Icon(icon, size: 13, color: info.deep),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -651,8 +676,8 @@ class _BookingCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                color: info.deep,
               ),
             ),
           ),
@@ -670,265 +695,290 @@ class _BookingCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.divider),
+        border: Border.all(color: info.color.withValues(alpha: 0.22)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: info.color.withValues(alpha: 0.10),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: nomor antrian / ikon inap, layanan, status
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: b.isStay
-                    ? Icon(Icons.hotel_rounded, size: 24, color: color)
-                    : Text(
-                        '#${b.queueNumber ?? '-'}',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: color,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    b.serviceName ?? 'Layanan',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, fontSize: 15.5),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  b.statusLabel,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          // Jadwal / periode menginap: baris sendiri di lebar penuh kartu
-          // supaya teks panjang tidak meluber.
-          if (dateLabel != null ||
-              timeLabel != null ||
-              (b.isStay && (b.stayLabel ?? '').isNotEmpty)) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                if (dateLabel != null)
-                  _infoChip(Icons.event_rounded, dateLabel!),
-                if (timeLabel != null)
-                  _infoChip(Icons.schedule_rounded, timeLabel!),
-                if (b.isStay && (b.stayLabel ?? '').isNotEmpty)
-                  _infoChip(Icons.date_range_rounded, b.stayLabel!),
-              ],
-            ),
-          ],
-          const SizedBox(height: 14),
-
-          // Kucing & akun pemilik
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                _personRow(
-                  context: context,
-                  label: 'Kucing',
-                  value: b.catName ?? 'Tanpa nama',
-                  avatar: CircleAvatar(
-                    radius: 19,
-                    backgroundColor: AppColors.primarySoft,
-                    backgroundImage: b.catPhotoUrl != null
-                        ? NetworkImage(b.catPhotoUrl!)
-                        : null,
-                    child: b.catPhotoUrl == null
-                        ? const Icon(Icons.pets,
-                            size: 17, color: AppColors.primary)
-                        : null,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Divider(height: 1, color: AppColors.divider),
-                ),
-                _personRow(
-                  context: context,
-                  label: 'Akun pemilik',
-                  value: ownerName ?? 'Nama akun tidak tersedia',
-                  placeholder: ownerName == null,
-                  avatar: CircleAvatar(
-                    radius: 19,
-                    backgroundColor: AppColors.bookingSoft,
-                    backgroundImage: ownerAvatar != null
-                        ? NetworkImage(ownerAvatar)
-                        : null,
-                    child: ownerAvatar == null
-                        ? const Icon(Icons.person_rounded,
-                            size: 19, color: AppColors.booking)
-                        : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Catatan dari pemilik
-          if (hasNotes) ...[
-            const SizedBox(height: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Strip warna jenis usaha di atas kartu
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.feeding.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
+              height: 5,
+              decoration: BoxDecoration(gradient: info.strongGradient),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.sticky_note_2_rounded,
-                      size: 16, color: AppColors.feeding),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Catatan pemilik',
+                  // Header: nomor antrian / ikon inap, layanan, status
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: info.soft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: b.isStay
+                            ? Icon(Icons.hotel_rounded,
+                                size: 24, color: info.color)
+                            : Text(
+                                '#${b.queueNumber ?? '-'}',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: info.deep,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            b.serviceName ?? 'Layanan',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w800, fontSize: 15.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          b.statusLabel,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.feeding,
+                            color: color,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          b.notes!.trim(),
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(height: 1.4),
+                      ),
+                    ],
+                  ),
+
+                  // Jadwal / periode menginap: baris sendiri di lebar penuh
+                  // kartu supaya teks panjang tidak meluber.
+                  if (dateLabel != null ||
+                      timeLabel != null ||
+                      (b.isStay && (b.stayLabel ?? '').isNotEmpty)) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (dateLabel != null)
+                          _infoChip(Icons.event_rounded, dateLabel!),
+                        if (timeLabel != null)
+                          _infoChip(Icons.schedule_rounded, timeLabel!),
+                        if (b.isStay && (b.stayLabel ?? '').isNotEmpty)
+                          _infoChip(Icons.date_range_rounded, b.stayLabel!),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+
+                  // Kucing & akun pemilik
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      children: [
+                        _personRow(
+                          context: context,
+                          label: 'Kucing',
+                          value: b.catName ?? 'Tanpa nama',
+                          avatar: CircleAvatar(
+                            radius: 19,
+                            backgroundColor: info.soft,
+                            backgroundImage: b.catPhotoUrl != null
+                                ? NetworkImage(b.catPhotoUrl!)
+                                : null,
+                            child: b.catPhotoUrl == null
+                                ? Icon(Icons.pets,
+                                    size: 17, color: info.color)
+                                : null,
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1, color: AppColors.divider),
+                        ),
+                        _personRow(
+                          context: context,
+                          label: 'Akun pemilik',
+                          value: ownerName ?? 'Nama akun tidak tersedia',
+                          placeholder: ownerName == null,
+                          avatar: CircleAvatar(
+                            radius: 19,
+                            backgroundColor: info.soft,
+                            backgroundImage: ownerAvatar != null
+                                ? NetworkImage(ownerAvatar)
+                                : null,
+                            child: ownerAvatar == null
+                                ? Icon(Icons.person_rounded,
+                                    size: 19, color: info.deep)
+                                : null,
+                          ),
                         ),
                       ],
                     ),
                   ),
+
+                  // Catatan dari pemilik
+                  if (hasNotes) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.feeding.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.sticky_note_2_rounded,
+                              size: 16, color: AppColors.feeding),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Catatan pemilik',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.feeding,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  b.notes!.trim(),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(height: 1.4),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Aksi
+                  if (b.status == 'menunggu') ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: OutlinedButton(
+                            style: _outlined(AppColors.danger),
+                            onPressed: onTolak,
+                            child: const Text('Tolak',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 3,
+                          child: ElevatedButton.icon(
+                            style: _filled(info.color, fg: info.onColor),
+                            onPressed: onTerima,
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const Text('Terima',
+                                style: TextStyle(fontWeight: FontWeight.w800)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (b.status == 'dikonfirmasi' ||
+                      b.status == 'dilayani') ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: ElevatedButton.icon(
+                            style: _filled(
+                              b.status == 'dikonfirmasi'
+                                  ? info.color
+                                  : AppColors.weightAccent,
+                              fg: b.status == 'dikonfirmasi'
+                                  ? info.onColor
+                                  : Colors.white,
+                            ),
+                            onPressed: onAdvance,
+                            icon: Icon(
+                              b.status == 'dikonfirmasi'
+                                  ? (b.isStay
+                                      ? Icons.login_rounded
+                                      : Icons.play_arrow_rounded)
+                                  : (b.isStay
+                                      ? Icons.logout_rounded
+                                      : Icons.check_circle_rounded),
+                              size: 20,
+                            ),
+                            label: Text(
+                              b.status == 'dikonfirmasi'
+                                  ? (b.isStay ? 'Check-in' : 'Mulai Layani')
+                                  : (b.isStay ? 'Check-out' : 'Tandai Selesai'),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: OutlinedButton(
+                            style: _outlined(AppColors.danger),
+                            onPressed: onCancel,
+                            child: Text(
+                              b.status == 'dilayani' ? 'Batalkan' : 'Tolak',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
           ],
-
-          // Aksi
-          if (b.status == 'menunggu') ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton(
-                    style: _outlined(AppColors.danger),
-                    onPressed: onTolak,
-                    child: const Text('Tolak',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 3,
-                  child: ElevatedButton.icon(
-                    style: _filled(AppColors.booking),
-                    onPressed: onTerima,
-                    icon: const Icon(Icons.check_rounded, size: 18),
-                    label: const Text('Terima',
-                        style: TextStyle(fontWeight: FontWeight.w800)),
-                  ),
-                ),
-              ],
-            ),
-          ] else if (b.status == 'dikonfirmasi' ||
-              b.status == 'dilayani') ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: ElevatedButton.icon(
-                    style: _filled(color),
-                    onPressed: onAdvance,
-                    icon: Icon(
-                      b.status == 'dikonfirmasi'
-                          ? (b.isStay
-                              ? Icons.login_rounded
-                              : Icons.play_arrow_rounded)
-                          : (b.isStay
-                              ? Icons.logout_rounded
-                              : Icons.check_circle_rounded),
-                      size: 20,
-                    ),
-                    label: Text(
-                      b.status == 'dikonfirmasi'
-                          ? (b.isStay ? 'Check-in' : 'Mulai Layani')
-                          : (b.isStay ? 'Check-out' : 'Tandai Selesai'),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton(
-                    style: _outlined(AppColors.danger),
-                    onPressed: onCancel,
-                    child: Text(
-                      b.status == 'dilayani' ? 'Batalkan' : 'Tolak',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -998,27 +1048,30 @@ class _FilterChip extends StatelessWidget {
   final String label;
   final int count;
   final bool selected;
+  final MitraTypeInfo info;
   final VoidCallback onTap;
 
   const _FilterChip({
     required this.label,
     required this.count,
     required this.selected,
+    required this.info,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final fg = selected ? info.onColor : AppColors.textSecondary;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: selected ? AppColors.booking : AppColors.surface,
+          color: selected ? info.color : AppColors.surface,
           borderRadius: BorderRadius.circular(30),
-          border: Border.all(
-              color: selected ? AppColors.booking : AppColors.divider),
+          border:
+              Border.all(color: selected ? info.color : AppColors.divider),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1028,7 +1081,7 @@ class _FilterChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : AppColors.textSecondary,
+                color: fg,
               ),
             ),
             const SizedBox(width: 7),
@@ -1036,8 +1089,8 @@ class _FilterChip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
                 color: selected
-                    ? Colors.white.withValues(alpha: 0.25)
-                    : AppColors.background,
+                    ? Colors.white.withValues(alpha: 0.35)
+                    : info.soft,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
@@ -1045,7 +1098,7 @@ class _FilterChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: selected ? Colors.white : AppColors.textSecondary,
+                  color: selected ? info.onColor : info.deep,
                 ),
               ),
             ),

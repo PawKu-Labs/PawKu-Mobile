@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_form_screen.dart';
+import 'package:pawku/features/cat_profile/cat_limit_popup.dart';
+import 'package:pawku/features/premium/owner_premium_upgrade_screen.dart';
 import 'package:pawku/features/health_tracker/health_detail_screen.dart';
 
 class CatListScreen extends StatefulWidget {
@@ -14,67 +17,98 @@ class CatListScreen extends StatefulWidget {
 
 class _CatListScreenState extends State<CatListScreen> {
   final _catService = CatService();
-  late Future<List<Cat>> _catsFuture;
 
+  // Data disimpan di state (bukan FutureBuilder) supaya saat dimuat ulang
+  // daftar lama tetap tampil, tanpa spinner penuh layar yang berkedip.
+  List<Cat>? _cats;
+  CatQuota? _quota;
+  Object? _error;
+
+  /// Warna identitas tiap kucing (bergantian), semuanya dari palet tema.
   static const _accentColors = [
-    AppColors.weightAccent,
-    AppColors.bathing,
-    AppColors.vaccine,
-    AppColors.petshop,
-    AppColors.pregnancy,
-    AppColors.booking,
+    AppColors.primary,
+    AppColors.info,
+    AppColors.success,
+    AppColors.warning,
+    AppColors.mitraHotel,
   ];
 
   @override
   void initState() {
     super.initState();
     _loadCats();
+    CatService.catsVersion.addListener(_onCatsChanged);
   }
 
-  void _loadCats() {
-    setState(() {
-      _catsFuture = _catService.getMyCats();
-    });
+  @override
+  void dispose() {
+    CatService.catsVersion.removeListener(_onCatsChanged);
+    super.dispose();
   }
 
-  Future<void> _openForm({Cat? cat}) async {
-    final result = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => CatFormScreen(existingCat: cat)),
+  void _onCatsChanged() {
+    if (mounted) _loadCats();
+  }
+
+  Future<void> _loadCats() async {
+    final catsFuture = _catService.getMyCats();
+    final quotaFuture = _catService.getQuota();
+    try {
+      final cats = await catsFuture;
+      final quota = await quotaFuture;
+      if (!mounted) return;
+      setState(() {
+        _cats = cats;
+        _quota = quota;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e);
+    }
+  }
+
+  Future<void> _addCat() async {
+    // Ambil kuota terbaru; kalau gagal pakai yang tersimpan. Penjaga
+    // sebenarnya tetap di database.
+    final quota = await _catService.getQuota() ?? _quota;
+    if (!mounted) return;
+    if (quota != null && !quota.canAdd) {
+      // Batas akun gratis tercapai: popup dengan pilihan Kembali atau
+      // Berlangganan. Berlangganan membuka layar langganan pemilik kucing.
+      final subscribe =
+          await showCatLimitPopup(context, limit: quota.limit ?? 2);
+      if (subscribe && mounted) await _openUpgrade();
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const CatFormScreen()),
     );
-    if (result == true) _loadCats();
+    // Tidak perlu reload manual: CatService.catsVersion sudah memicunya.
+  }
+
+  Future<void> _openUpgrade() async {
+    final changed = await showOwnerPremiumOffer(context);
+    if (changed == true && mounted) _loadCats();
   }
 
   Future<void> _openProfile(Cat cat) async {
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => HealthDetailScreen(cat: cat)),
     );
-    _loadCats();
+    // Kembali dari halaman detail (mungkin habis edit / hapus): segarkan daftar.
+    if (mounted) _loadCats();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Kucing Saya')),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.primary,
-        onPressed: () => _openForm(),
-        child: const Icon(Icons.add, color: Colors.white),
-      ),
-      body: FutureBuilder<List<Cat>>(
-        future: _catsFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(
-              child: Text('Gagal memuat data: ${snapshot.error}'),
-            );
-          }
-          final cats = snapshot.data ?? [];
-          if (cats.isEmpty) {
-            return Center(
+  Widget _buildEmpty() {
+    return PawRefresh(
+      onRefresh: _loadCats,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.6,
+            child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -106,31 +140,154 @@ class _CatListScreenState extends State<CatListScreen> {
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton(
-                      onPressed: () => _openForm(),
+                      onPressed: _addCat,
                       child: const Text('Tambah Kucing'),
                     ),
                   ],
                 ),
               ),
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: () async => _loadCats(),
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: cats.length,
-              itemBuilder: (context, index) {
-                final cat = cats[index];
-                final accent = _accentColors[index % _accentColors.length];
-                return _CatCard(
-                  cat: cat,
-                  accent: accent,
-                  onTap: () => _openProfile(cat),
-                );
-              },
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    final cats = _cats;
+    if (cats == null) {
+      if (_error != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Gagal memuat data: $_error',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _loadCats,
+                  child: const Text('Coba lagi'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return const Center(child: PawLoader(size: 26));
+    }
+
+    if (cats.isEmpty) return _buildEmpty();
+
+    final quota = _quota;
+    final hasBanner = quota != null;
+
+    return PawRefresh(
+      onRefresh: _loadCats,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: cats.length + (hasBanner ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (hasBanner && index == 0) {
+            return _QuotaBanner(quota: quota);
+          }
+          final i = hasBanner ? index - 1 : index;
+          final cat = cats[i];
+          final accent = _accentColors[i % _accentColors.length];
+          return _CatCard(
+            key: ValueKey(cat.id),
+            cat: cat,
+            accent: accent,
+            onTap: () => _openProfile(cat),
           );
         },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(title: const Text('Kucing Saya')),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: AppColors.primary,
+        onPressed: _addCat,
+        child: const Icon(Icons.add, color: Colors.white),
+      ),
+      body: _buildBody(),
+    );
+  }
+}
+
+/// Ringkasan kuota: "1/2 kucing" untuk akun gratis, atau status premium.
+/// Premium memakai emas (sama dengan kartu langganan di Profil).
+///
+/// Sengaja tanpa peringatan "batas tercapai" dan tombol Upgrade: saat batas
+/// penuh, pemberitahuan muncul sebagai popup ketika tombol tambah ditekan.
+class _QuotaBanner extends StatelessWidget {
+  final CatQuota quota;
+
+  const _QuotaBanner({required this.quota});
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = quota.limit;
+    final color = quota.premium ? AppColors.warning : AppColors.textSecondary;
+
+    final String title;
+    final String subtitle;
+    if (quota.premium || limit == null) {
+      title = 'Premium aktif';
+      subtitle = 'Tambah kucing tanpa batas';
+    } else {
+      title = '${quota.count}/$limit kucing';
+      subtitle = 'Akun gratis';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            quota.premium
+                ? Icons.workspace_premium_rounded
+                : Icons.pets_rounded,
+            color: color,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: quota.premium ? AppColors.textPrimary : color,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -141,7 +298,12 @@ class _CatCard extends StatelessWidget {
   final Color accent;
   final VoidCallback onTap;
 
-  const _CatCard({required this.cat, required this.accent, required this.onTap});
+  const _CatCard({
+    super.key,
+    required this.cat,
+    required this.accent,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -187,7 +349,10 @@ class _CatCard extends StatelessWidget {
                       Text(
                         cat.name,
                         style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 16),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Container(

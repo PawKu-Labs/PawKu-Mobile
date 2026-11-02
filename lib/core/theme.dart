@@ -6,20 +6,38 @@ import 'package:google_fonts/google_fonts.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFFF59E3D);
-  static const Color primaryDark = Color(0xFFD97E1E);
-  static const Color primarySoft = Color(0xFFFEF3E6); // background ikon/chip
-  static const Color background = Color(0xFFF7F7FA); // abu sangat muda
+  static const Color primary = Color(0xFFE87D2F); // oranye jejak kaki
+  static const Color primaryDark = Color(0xFFC9611A);
+  static const Color primarySoft = Color(0xFFFCE3CC); // background ikon/chip
+  static const Color background = Color(0xFFFDF3E7); // krem
   static const Color surface = Colors.white; // kartu selalu putih bersih
-  static const Color textPrimary = Color(0xFF1A1A1A);
-  static const Color textSecondary = Color(0xFF6B6B6B);
-  static const Color dotInactive = Color(0xFFE0E0E0);
-  static const Color divider = Color(0xFFEEEEEE);
+  static const Color textPrimary = Color(0xFF5E2F20); // cokelat tua
+  static const Color textSecondary = Color(0xFF8C6B5D);
+  static const Color dotInactive = Color(0xFFE9D5C2);
+  static const Color divider = Color(0xFFF0E0D0);
 
-  // Warna status kesehatan
+  // Palet identitas Pawku (dari logo)
+  static const Color brown = Color(0xFF5E2F20); // wordmark & outline
+
+  // Warna status (selaras dengan palet hangat Pawku)
   static const Color success = Color(0xFF2E9E6B);
+  static const Color successSoft = Color(0xFFDDF3E9);
   static const Color warning = Color(0xFFE8A33D);
+  static const Color warningSoft = Color(0xFFFCEFD6);
   static const Color danger = Color(0xFFD9534F);
+  static const Color dangerSoft = Color(0xFFFBE3E2);
+  static const Color info = Color(0xFF3FA9D6);
+  static const Color infoSoft = Color(0xFFDCF3FC);
+
+  // Warna status booking (dipakai dashboard mitra) — satu arti, satu warna
+  static const Color statusPending = warning; // menunggu respons
+  static const Color statusConfirmed = primary; // dikonfirmasi
+  static const Color statusInService = info; // dilayani / menginap
+  static const Color statusDone = success; // selesai
+
+  // Warna identitas per jenis mitra (dashboard mitra)
+  static const Color mitraHotel = Color(0xFF9A6B4F); // cokelat hangat
+  static const Color mitraHotelSoft = Color(0xFFF3E6DC);
 
   // Palet warna "fun" per kategori — dipakai di Home, Profile, & Jadwal
   // supaya tiap fitur punya identitas warna sendiri (bukan monoton ungu).
@@ -58,11 +76,12 @@ class AppTheme {
         seedColor: AppColors.primary,
         primary: AppColors.primary,
         surface: AppColors.surface,
+        onSurface: AppColors.textPrimary,
         // Matikan tint otomatis M3 yang bikin semua permukaan keunguan
         surfaceTint: Colors.transparent,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.background,
         foregroundColor: AppColors.textPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
