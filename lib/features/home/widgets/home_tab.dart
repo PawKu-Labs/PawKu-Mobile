@@ -46,88 +46,133 @@ class HomeTabState extends State<HomeTab> {
   late Future<_HomeData> _dataFuture;
   int _activeCatIndex = 0;
 
+  // Data kesehatan kucing aktif dipisah dari data Beranda lainnya, supaya
+  // menggeser kartu kucing hanya memuat ulang data kesehatan (3 query),
+  // bukan seluruh Beranda + katalog seperti sebelumnya.
+  _Health? _health;
+  bool _healthLoading = false;
+  int _healthToken = 0;
+
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _dataFuture = _fetchHomeData();
   }
 
   /// Dipanggil HomeScreen saat data Mitra berubah dari tab lain.
-  void refresh() => _loadData();
+  /// Memaksa katalog dimuat ulang dari server (abaikan cache).
+  void refresh() => _loadData(force: true);
 
-  void _loadData() {
+  void _loadData({bool force = false}) {
+    if (!mounted) return;
     setState(() {
-      _dataFuture = _fetchHomeData();
+      _dataFuture = _fetchHomeData(force: force);
     });
   }
 
   /// Katalog layanan; gagal memuat jangan sampai merusak Beranda.
-  Future<List<CatalogService>> _loadCatalog() async {
+  Future<List<CatalogService>> _loadCatalog(bool force) async {
     try {
-      return await CatalogRepository().load();
+      return await CatalogRepository().load(force: force);
     } catch (_) {
       return const [];
     }
   }
 
-  Future<_HomeData> _fetchHomeData() async {
-    // Katalog mulai dimuat lebih dulu, jalan bersamaan dengan data lain.
-    final catalogFuture = _loadCatalog();
-
+  Future<String> _loadUsername() async {
     final userId = supabase.auth.currentUser?.id;
-    String username = 'Sobat Pawku';
-    if (userId != null) {
-      final profile = await supabase
-          .from('profiles')
-          .select('username')
-          .eq('id', userId)
-          .maybeSingle();
-      if (profile != null && profile['username'] != null) {
-        username = profile['username'] as String;
-      }
-    }
+    if (userId == null) return 'Sobat Pawku';
+    final profile = await supabase
+        .from('profiles')
+        .select('username')
+        .eq('id', userId)
+        .maybeSingle();
+    final name = profile?['username'];
+    return (name is String && name.isNotEmpty) ? name : 'Sobat Pawku';
+  }
 
-    final cats = await _catService.getMyCats();
-    final lastBooking = await _bookingService.getLatestBooking();
-    final shops = await _bookingService.searchPetshops();
-
-    // Mitra milik akun ini: dipakai untuk pemberitahuan status pendaftaran
-    // dan untuk memilih bentuk ajakan jadi Mitra.
-    var mitras = const <Petshop>[];
+  /// Mitra milik akun ini: dipakai untuk pemberitahuan status pendaftaran
+  /// dan untuk memilih bentuk ajakan jadi Mitra. Gagal cek Mitra jangan
+  /// sampai merusak Beranda.
+  Future<List<Petshop>> _loadMitras() async {
     try {
-      mitras = await MitraService().getMyMitras();
+      return await MitraService().getMyMitras();
     } catch (_) {
-      // Gagal cek Mitra jangan sampai merusak Beranda.
+      return const <Petshop>[];
     }
+  }
 
-    if (cats.isEmpty) {
-      return _HomeData(
-        username: username,
-        cats: const [],
-        lastBooking: lastBooking,
-        petshops: shops,
-        mitras: mitras,
-        catalog: await catalogFuture,
-      );
+  Future<_Health> _loadHealth(Cat cat) async {
+    final (obesity, vaccine, latest) = await (
+      _healthService.calculateObesity(cat),
+      _healthService.getUpcomingVaccine(cat.id!),
+      _healthService.getLatestWeight(cat.id!),
+    ).wait;
+    return _Health(
+      obesity: obesity,
+      upcomingVaccine: vaccine,
+      latestWeight: latest,
+    );
+  }
+
+  /// Muat ulang data kesehatan untuk kucing yang baru dipilih.
+  Future<void> _reloadHealth(Cat cat) async {
+    final token = ++_healthToken;
+    _Health? result;
+    try {
+      result = await _loadHealth(cat);
+    } catch (_) {
+      result = null;
     }
+    if (!mounted || token != _healthToken) return;
+    setState(() {
+      _health = result;
+      _healthLoading = false;
+    });
+  }
+
+  Future<_HomeData> _fetchHomeData({bool force = false}) async {
+    // Semua panggilan yang tidak saling bergantung jalan bersamaan
+    // (dulu satu per satu). Lokasi hanya diambil diam-diam kalau izin
+    // sudah pernah diberikan.
+    final (username, cats, lastBooking, shops, mitras, catalog, _) = await (
+      _loadUsername(),
+      _catService.getMyCats(),
+      _bookingService.getLatestBooking(),
+      _bookingService.searchPetshops(),
+      _loadMitras(),
+      _loadCatalog(force),
+      UserLocation.instance.warmUp(),
+    ).wait;
 
     if (_activeCatIndex >= cats.length) _activeCatIndex = 0;
-    final active = cats[_activeCatIndex];
+    if (cats.isEmpty) {
+      _health = null;
+    } else {
+      try {
+        _health = await _loadHealth(cats[_activeCatIndex]);
+      } catch (_) {
+        _health = null;
+      }
+    }
+    _healthLoading = false;
+    _healthToken++;
 
-    final obesity = await _healthService.calculateObesity(active);
-    final vaccine = await _healthService.getUpcomingVaccine(active.id!);
-    final latest = await _healthService.getLatestWeight(active.id!);
+    final hasLocation = UserLocation.instance.hasPosition;
+    final picked = _pickCatalog(catalog);
 
     return _HomeData(
       username: username,
       cats: cats,
-      obesity: obesity,
-      upcomingVaccine: vaccine,
-      latestWeight: latest,
       lastBooking: lastBooking,
-      petshops: shops,
+      // Urut dari yang terdekat hanya kalau lokasi pengguna diketahui.
+      petshops: hasLocation ? applyNearby(shops, (s) => s, 0) : shops,
+      hasLocation: hasLocation,
       mitras: mitras,
-      catalog: await catalogFuture,
+      catalog: catalog,
+      featured: picked.featured,
+      recommended: picked.recommended,
+      hasRatings: picked.hasRatings,
     );
   }
 
@@ -154,7 +199,7 @@ class HomeTabState extends State<HomeTab> {
         ),
       ),
     );
-    _loadData();
+    _loadData(force: true);
   }
 
   /// Pemberitahuan status pendaftaran Mitra (menunggu / ditolak).
@@ -180,33 +225,12 @@ class HomeTabState extends State<HomeTab> {
   ///   belum ada layanan berfoto.
   /// - "Rekomendasi": rating toko tertinggi dulu, jadi isinya beda dari
   ///   Layanan Pilihan (yang mengutamakan Mitra premium).
-  List<Widget> _buildCatalogSections(List<CatalogService> catalog) {
-    if (catalog.isEmpty) return const [];
-
-    final featured = catalog
-        .where((c) => c.service.photoUrls.isNotEmpty)
-        .take(10)
-        .toList();
-
-    // Urut: rating tertinggi, lalu jumlah ulasan terbanyak, lalu Mitra
-    // premium, lalu urutan asli. Pakai indeks supaya hasilnya selalu stabil.
-    final order = List<int>.generate(catalog.length, (i) => i)
-      ..sort((a, b) {
-        final x = catalog[a];
-        final y = catalog[b];
-        final ra = x.avgRating ?? -1;
-        final rb = y.avgRating ?? -1;
-        if (ra != rb) return rb.compareTo(ra);
-        if (x.reviewCount != y.reviewCount) {
-          return y.reviewCount.compareTo(x.reviewCount);
-        }
-        final pa = x.isPremium == true ? 1 : 0;
-        final pb = y.isPremium == true ? 1 : 0;
-        if (pa != pb) return pb.compareTo(pa);
-        return a.compareTo(b);
-      });
-    final recommended = [for (final i in order.take(6)) catalog[i]];
-    final hasRatings = catalog.any((c) => c.avgRating != null);
+  /// Pemilihan & pengurutan dihitung sekali saat data dimuat, bukan setiap
+  /// kali layar digambar ulang.
+  List<Widget> _buildCatalogSections(_HomeData data) {
+    if (data.catalog.isEmpty) return const [];
+    final featured = data.featured;
+    final recommended = data.recommended;
 
     return [
       if (featured.isNotEmpty) ...[
@@ -235,7 +259,7 @@ class HomeTabState extends State<HomeTab> {
         padding: EdgeInsets.fromLTRB(20, featured.isNotEmpty ? 8 : 24, 12, 0),
         child: CatalogSectionHeader(
           title: 'Rekomendasi',
-          subtitle: hasRatings
+          subtitle: data.hasRatings
               ? 'Rating tertinggi dari pelanggan'
               : 'Layanan untuk kucingmu',
           onSeeAll: () => _open(const CatalogScreen()),
@@ -309,10 +333,23 @@ class HomeTabState extends State<HomeTab> {
         final hasCats = data.cats.isNotEmpty;
         final activeCat = hasCats ? data.cats[_activeCatIndex] : null;
 
+        // Data kesehatan kucing aktif.
+        final health = _health;
+        final loadingHealth = _healthLoading;
+        final weight = health?.latestWeight;
+        final vaccine = health?.upcomingVaccine;
+        final obesity = health?.obesity;
+        final daysLeft = vaccine?.daysUntilDue;
+        final dueDate = vaccine?.nextDueDate;
+
+        final weightText = loadingHealth
+            ? '…'
+            : (weight != null ? '${weight.weightKg} kg' : 'Belum ada');
+
         return RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () async {
-            _loadData();
+            _loadData(force: true);
             try {
               await _dataFuture;
             } catch (_) {}
@@ -352,8 +389,8 @@ class HomeTabState extends State<HomeTab> {
               ),
 
               Padding(
-                padding:
-                    EdgeInsets.fromLTRB(20, 0, 20, data.catalog.isEmpty ? 32 : 0),
+                padding: EdgeInsets.fromLTRB(
+                    20, 0, 20, data.catalog.isEmpty ? 32 : 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -370,11 +407,18 @@ class HomeTabState extends State<HomeTab> {
                       _CatCarousel(
                         cats: data.cats,
                         activeIndex: _activeCatIndex,
-                        obesity: data.obesity,
+                        obesity: obesity,
                         statusColor: _statusColor,
                         onPageChanged: (i) {
-                          setState(() => _activeCatIndex = i);
-                          _loadData();
+                          if (i == _activeCatIndex) return;
+                          // Hanya data kesehatan yang dimuat ulang, bukan
+                          // seluruh Beranda.
+                          setState(() {
+                            _activeCatIndex = i;
+                            _health = null;
+                            _healthLoading = true;
+                          });
+                          _reloadHealth(data.cats[i]);
                         },
                         onTapCat: (cat) => _go(HealthDetailScreen(cat: cat)),
                       ),
@@ -402,9 +446,11 @@ class HomeTabState extends State<HomeTab> {
                             child: _QuickActionCard(
                               icon: Icons.monitor_weight_outlined,
                               title: 'Update Berat',
-                              subtitle: data.latestWeight != null
-                                  ? 'Terakhir ${data.latestWeight!.weightKg} kg'
-                                  : 'Belum ada catatan',
+                              subtitle: loadingHealth
+                                  ? '…'
+                                  : (weight != null
+                                      ? 'Terakhir ${weight.weightKg} kg'
+                                      : 'Belum ada catatan'),
                               color: AppColors.info,
                               colorSoft: AppColors.infoSoft,
                               onTap: () => _go(WeightScreen(cat: activeCat!)),
@@ -415,10 +461,11 @@ class HomeTabState extends State<HomeTab> {
                             child: _QuickActionCard(
                               icon: Icons.vaccines_outlined,
                               title: 'Vaksin',
-                              subtitle: data.upcomingVaccine?.daysUntilDue !=
-                                      null
-                                  ? '${data.upcomingVaccine!.daysUntilDue} hari lagi'
-                                  : 'Belum ada jadwal',
+                              subtitle: loadingHealth
+                                  ? '…'
+                                  : (daysLeft != null
+                                      ? '$daysLeft hari lagi'
+                                      : 'Belum ada jadwal'),
                               color: AppColors.success,
                               colorSoft: AppColors.successSoft,
                               onTap: () => _go(VaccineScreen(cat: activeCat!)),
@@ -438,18 +485,18 @@ class HomeTabState extends State<HomeTab> {
                               icon: Icons.monitor_weight_outlined,
                               color: AppColors.info,
                               label: 'Berat badan',
-                              value: data.latestWeight != null
-                                  ? '${data.latestWeight!.weightKg} kg'
-                                  : 'Belum ada',
+                              value: weightText,
                             ),
                             const Divider(height: 1),
                             _HealthRow(
                               icon: Icons.favorite_border,
                               color: AppColors.primary,
                               label: 'Status kesehatan',
-                              value: data.obesity?.label ?? 'Belum ada',
-                              valueColor: data.obesity != null
-                                  ? _statusColor(data.obesity!.status)
+                              value: loadingHealth
+                                  ? '…'
+                                  : (obesity?.label ?? 'Belum ada'),
+                              valueColor: obesity != null
+                                  ? _statusColor(obesity.status)
                                   : null,
                             ),
                             const Divider(height: 1),
@@ -457,9 +504,11 @@ class HomeTabState extends State<HomeTab> {
                               icon: Icons.edit_calendar_outlined,
                               color: AppColors.success,
                               label: 'Vaksin berikutnya',
-                              value: data.upcomingVaccine?.nextDueDate != null
-                                  ? '${data.upcomingVaccine!.nextDueDate!.day}/${data.upcomingVaccine!.nextDueDate!.month}/${data.upcomingVaccine!.nextDueDate!.year}'
-                                  : 'Belum ada',
+                              value: loadingHealth
+                                  ? '…'
+                                  : (dueDate != null
+                                      ? '${dueDate.day}/${dueDate.month}/${dueDate.year}'
+                                      : 'Belum ada'),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(12),
@@ -494,7 +543,9 @@ class HomeTabState extends State<HomeTab> {
                       ),
 
                     const SizedBox(height: 24),
-                    Text('Pet center terdekat',
+                    // "Terdekat" hanya kalau lokasi pengguna diketahui;
+                    // kalau tidak, judulnya jujur "Pet center".
+                    Text(data.hasLocation ? 'Pet center terdekat' : 'Pet center',
                         style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 10),
                     if (data.petshops.isEmpty)
@@ -525,7 +576,7 @@ class HomeTabState extends State<HomeTab> {
               ),
 
               // ---------- KATALOG (di bawah blok kucing & riwayat) ----------
-              ..._buildCatalogSections(data.catalog),
+              ..._buildCatalogSections(data),
             ],
           ),
         );
@@ -534,27 +585,79 @@ class HomeTabState extends State<HomeTab> {
   }
 }
 
-class _HomeData {
-  final String username;
-  final List<Cat> cats;
+/// Data kesehatan kucing yang sedang aktif.
+class _Health {
   final ObesityResult? obesity;
   final VaccineRecord? upcomingVaccine;
   final WeightLog? latestWeight;
+
+  const _Health({this.obesity, this.upcomingVaccine, this.latestWeight});
+}
+
+/// Pilih isi "Layanan Pilihan" dan "Rekomendasi" dari katalog.
+/// - featured: hanya layanan yang punya foto unggahan Mitra, maks 10.
+/// - recommended: rating tertinggi, lalu jumlah ulasan, lalu Mitra premium,
+///   lalu urutan asli (pakai indeks supaya hasilnya selalu stabil), maks 6.
+({
+  List<CatalogService> featured,
+  List<CatalogService> recommended,
+  bool hasRatings,
+}) _pickCatalog(List<CatalogService> catalog) {
+  if (catalog.isEmpty) {
+    return (featured: const [], recommended: const [], hasRatings: false);
+  }
+  final featured = catalog
+      .where((c) => c.service.photoUrls.isNotEmpty)
+      .take(10)
+      .toList();
+
+  final order = List<int>.generate(catalog.length, (i) => i)
+    ..sort((a, b) {
+      final x = catalog[a];
+      final y = catalog[b];
+      final ra = x.avgRating ?? -1;
+      final rb = y.avgRating ?? -1;
+      if (ra != rb) return rb.compareTo(ra);
+      if (x.reviewCount != y.reviewCount) {
+        return y.reviewCount.compareTo(x.reviewCount);
+      }
+      final pa = x.isPremium == true ? 1 : 0;
+      final pb = y.isPremium == true ? 1 : 0;
+      if (pa != pb) return pb.compareTo(pa);
+      return a.compareTo(b);
+    });
+  return (
+    featured: featured,
+    recommended: [for (final i in order.take(6)) catalog[i]],
+    hasRatings: catalog.any((c) => c.avgRating != null),
+  );
+}
+
+class _HomeData {
+  final String username;
+  final List<Cat> cats;
   final Booking? lastBooking;
   final List<Petshop> petshops;
+
+  /// true = lokasi pengguna diketahui, jadi [petshops] urut dari terdekat.
+  final bool hasLocation;
   final List<Petshop> mitras;
   final List<CatalogService> catalog;
+  final List<CatalogService> featured;
+  final List<CatalogService> recommended;
+  final bool hasRatings;
 
   _HomeData({
     required this.username,
     required this.cats,
-    this.obesity,
-    this.upcomingVaccine,
-    this.latestWeight,
     this.lastBooking,
     this.petshops = const [],
+    this.hasLocation = false,
     this.mitras = const [],
     this.catalog = const [],
+    this.featured = const [],
+    this.recommended = const [],
+    this.hasRatings = false,
   });
 }
 
@@ -778,6 +881,7 @@ class _LastBookingCard extends StatelessWidget {
 
 /// Kartu toko di "Pet center terdekat": foto toko (logo -> galeri), dengan
 /// ikon sesuai jenis Mitra hanya sebagai cadangan kalau tidak ada foto.
+/// Menampilkan jarak (ketuk untuk peta rute) kalau lokasi pengguna diketahui.
 class _PetshopMiniCard extends StatelessWidget {
   final Petshop petshop;
   final VoidCallback onTap;
@@ -806,6 +910,8 @@ class _PetshopMiniCard extends StatelessWidget {
                       ? Image.network(
                           img,
                           fit: BoxFit.cover,
+                          // Tampil 72 px; decode kecil supaya hemat memori.
+                          cacheWidth: 220,
                           errorBuilder: (_, __, ___) => _fallback(info),
                           loadingBuilder: (context, child, progress) =>
                               progress == null ? child : _fallback(info),
@@ -827,21 +933,29 @@ class _PetshopMiniCard extends StatelessWidget {
                           color: AppColors.textPrimary,
                         )),
                     const SizedBox(height: 3),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: info.soft,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        info.label,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: info.color,
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: info.soft,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            info.label,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: info.color,
+                            ),
+                          ),
                         ),
-                      ),
+                        DistancePill(shop: petshop),
+                      ],
                     ),
                     if (petshop.address != null) ...[
                       const SizedBox(height: 4),
@@ -968,8 +1082,10 @@ class _CatCarouselState extends State<_CatCarousel> {
                           child: CircleAvatar(
                             radius: 32,
                             backgroundColor: accent.withValues(alpha: 0.15),
+                            // Avatar 64 px: decode kecil, bukan foto penuh.
                             backgroundImage: cat.photoUrl != null
-                                ? NetworkImage(cat.photoUrl!)
+                                ? ResizeImage(NetworkImage(cat.photoUrl!),
+                                    width: 200)
                                 : null,
                             child: cat.photoUrl == null
                                 ? Icon(Icons.pets_rounded, color: accent)

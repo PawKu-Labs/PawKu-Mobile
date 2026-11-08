@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/premium/owner_premium_payment_screen.dart';
 import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 /// Buka layar penawaran premium. Mengembalikan true kalau status premium
-/// berubah (misalnya percobaan gratis dimulai), supaya pemanggil memuat ulang.
+/// berubah (misalnya percobaan gratis dimulai atau pembayaran berhasil),
+/// supaya pemanggil memuat ulang.
 Future<bool?> showPremiumOffer(BuildContext context, {String? reason}) {
   return Navigator.of(context).push<bool>(
     MaterialPageRoute(builder: (_) => PremiumUpgradeScreen(reason: reason)),
   );
 }
 
-/// Layar penawaran premium: manfaat, paket, dan tombol coba gratis.
-///
-/// Pembayaran online belum dipasang; paket tampil sebagai informasi dan
-/// percobaan gratis 7 hari adalah jalur yang sudah berfungsi.
+/// Layar penawaran premium Mitra: manfaat, paket, tombol coba gratis, dan
+/// tombol berlangganan (pembayaran QRIS lewat OwnerPremiumPaymentScreen).
 class PremiumUpgradeScreen extends StatefulWidget {
   /// Kalimat pembuka khusus sesuai asal pembukaan layar (opsional).
   final String? reason;
@@ -76,6 +76,26 @@ class _PremiumUpgradeScreenState extends State<PremiumUpgradeScreen> {
     }
   }
 
+  /// Buka layar pembayaran QRIS untuk paket yang dipilih. Kalau lunas, layar
+  /// ini ikut ditutup dengan hasil true supaya pemanggil memuat ulang.
+  Future<void> _openPayment(PremiumPlan plan) async {
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => OwnerPremiumPaymentScreen.mitra(planCode: plan.code),
+      ),
+    );
+    if (!mounted) return;
+    // Status bisa saja sudah berubah walau layar pembayaran ditutup manual
+    // (mis. pembayaran masuk tepat sebelum ditutup), jadi pemanggil tetap
+    // diminta memuat ulang.
+    _changed = true;
+    if (paid == true) {
+      Navigator.of(context).pop(true);
+    } else {
+      setState(() => _future = _fetch());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -115,6 +135,47 @@ class _PremiumUpgradeScreenState extends State<PremiumUpgradeScreen> {
           },
         ),
       ),
+    );
+  }
+
+  /// Tombol berlangganan / perpanjang untuk paket yang sedang dipilih.
+  Widget _buildPayButton(_UpgradeData data) {
+    final plan = data.plans.where((p) => p.id == _selectedPlanId).firstOrNull;
+    final extend = data.status.active && !data.status.isTrial;
+    final verb = extend ? 'Perpanjang' : 'Berlangganan';
+    final label = plan == null
+        ? verb
+        : '$verb - ${formatRupiah(plan.price.toDouble())}';
+    final VoidCallback? onPressed =
+        (plan == null || _busy) ? null : () => _openPayment(plan);
+    final shape =
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+    final icon = const Icon(Icons.qr_code_2_rounded, size: 20);
+    final text = Text(label, style: const TextStyle(fontWeight: FontWeight.w800));
+
+    // Kalau masih ada percobaan gratis, tombol utamanya percobaan gratis dan
+    // tombol ini menjadi tombol sekunder; selain itu, inilah tombol utamanya.
+    if (data.status.trialAvailable) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          shape: shape,
+        ),
+        onPressed: onPressed,
+        icon: icon,
+        label: text,
+      );
+    }
+    return ElevatedButton.icon(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: _accent,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 15),
+        shape: shape,
+      ),
+      onPressed: onPressed,
+      icon: icon,
+      label: text,
     );
   }
 
@@ -264,21 +325,12 @@ class _PremiumUpgradeScreenState extends State<PremiumUpgradeScreen> {
               style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
             ),
           ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 15),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
-          ),
-          onPressed: null,
-          icon: const Icon(Icons.payments_outlined, size: 20),
-          label: const Text('Berlangganan (segera hadir)'),
-        ),
+        if (status.trialAvailable || !status.active) const SizedBox(height: 10),
+        _buildPayButton(data),
         const SizedBox(height: 8),
         const Text(
-          'Pembayaran online sedang disiapkan. Sementara itu kamu bisa '
-          'mencoba gratis, atau hubungi admin PawKu untuk aktivasi manual.',
+          'Bayar lewat QRIS dengan e-wallet atau mobile banking. Premium '
+          'aktif otomatis setelah pembayaran berhasil.',
           style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
         ),
         if (status.active) ...[

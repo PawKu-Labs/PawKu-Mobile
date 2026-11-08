@@ -137,11 +137,18 @@ class OwnerPremiumService {
 
   /// Buat (atau ambil ulang yang masih berlaku) pesanan QRIS untuk paket ini.
   /// Harga dibaca server dari database; app hanya mengirim kode paket.
-  Future<OwnerPremiumOrder> createQrisOrder(String planCode) async {
+  ///
+  /// [product]: 'owner' (Premium Pemilik Kucing, tabel owner_premium_plans)
+  /// atau 'mitra' (Premium Mitra, tabel premium_plans). Pembuatan pesanan
+  /// dan pengecekan status dipakai bersama oleh kedua produk.
+  Future<OwnerPremiumOrder> createQrisOrder(
+    String planCode, {
+    String product = 'owner',
+  }) async {
     try {
       final res = await supabase.functions.invoke(
         'create-qris-order',
-        body: {'product': 'owner', 'plan_code': planCode},
+        body: {'product': product, 'plan_code': planCode},
       );
       final data = res.data;
       if (data is! Map) throw Exception('Respons server tidak valid');

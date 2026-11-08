@@ -6,12 +6,15 @@ import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
+import 'package:pawku/features/catalog/catalog_cards.dart';
 import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 /// FR-16: cari petshop, dengan filter kategori (Paw Shop, Paw Clinic,
-/// Paw Hotel, Paw Grooming). Pencarian nama/alamat jalan di server, filter
-/// kategori dilakukan di aplikasi dari daftar yang sudah dimuat.
+/// Paw Hotel, Paw Grooming) dan filter jarak dari lokasi pengguna
+/// (Terdekat / 500 m / 1 km / ...). Pencarian nama/alamat jalan di server,
+/// filter kategori dan jarak dilakukan di aplikasi dari daftar yang sudah
+/// dimuat.
 ///
 /// Kalau [initialType] diisi (mis. dari tab Layanan), layar langsung terbuka
 /// dengan kategori itu terpilih.
@@ -44,6 +47,9 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
   /// 'ALL' atau salah satu kode di [_typeCodes].
   late String _typeFilter;
 
+  /// Filter jarak: null = mati, 0 = urut terdekat, >0 = radius (meter).
+  int? _nearby;
+
   /// Kunci tiap chip, dipakai untuk menggulung chip terpilih ke tengah layar
   /// (penting kalau kategori awal ada di sisi kanan, mis. Paw Grooming).
   final Map<String, GlobalKey> _chipKeys = {
@@ -59,7 +65,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     super.initState();
     final t = widget.initialType;
     _typeFilter = (t != null && _typeCodes.contains(t)) ? t : 'ALL';
-    _load();
+    _future = _fetch();
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToChip());
   }
 
@@ -84,6 +90,19 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     ).wait;
     _enabledIds = enabled;
     return shops;
+  }
+
+  /// Tarik-untuk-segarkan: muat ulang daftar dan perbarui lokasi.
+  Future<void> _refresh() async {
+    if (_nearby != null) {
+      await UserLocation.instance.request(force: true);
+    }
+    if (!mounted) return;
+    final f = _fetch();
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {}
   }
 
   /// Cari otomatis setelah user berhenti mengetik sebentar.
@@ -189,7 +208,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
 
   Widget _typeChip(String code) {
     final info = mitraTypeInfo(code);
-    return _FilterChip(
+    return CatalogFilterChip(
       key: _chipKeys[code],
       label: info.label,
       icon: info.icon,
@@ -206,7 +225,7 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
       child: Row(
         children: [
-          _FilterChip(
+          CatalogFilterChip(
             key: _chipKeys['ALL'],
             label: 'Semua',
             icon: Icons.apps_rounded,
@@ -219,7 +238,8 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     );
   }
 
-  Widget _buildEmpty() {
+  /// [base] = hasil kategori sebelum filter jarak.
+  Widget _buildEmpty(List<Petshop> base) {
     final searching = _searchController.text.isNotEmpty;
     final filtering = _typeFilter != 'ALL';
     final typeLabel =
@@ -227,7 +247,32 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
 
     final String title;
     final String subtitle;
-    if (searching) {
+    Widget? action;
+
+    final radius = _nearby;
+    if (radius != null && radius > 0 && base.isNotEmpty) {
+      final nearest = nearestDistance(base, (s) => s);
+      title = 'Tidak ada $typeLabel dalam ${nearbyRadiusLabel(radius)}';
+      if (nearest != null) {
+        subtitle = '$typeLabel terdekat ada di '
+            '${UserLocation.format(nearest)} dari lokasimu';
+        int? next;
+        for (final r in kNearbyRadii) {
+          if (r > radius && r >= nearest) {
+            next = r;
+            break;
+          }
+        }
+        action = OutlinedButton(
+          onPressed: () => setState(() => _nearby = next ?? 0),
+          child: Text(next != null
+              ? 'Perluas ke ${nearbyRadiusLabel(next)}'
+              : 'Urutkan dari yang terdekat'),
+        );
+      } else {
+        subtitle = 'Belum ada Mitra yang menandai lokasinya di peta';
+      }
+    } else if (searching) {
       title = filtering
           ? '$typeLabel tidak ditemukan'
           : 'Petshop tidak ditemukan';
@@ -236,6 +281,10 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
       title = 'Belum ada $typeLabel';
       subtitle =
           'Mitra baru perlu disetujui admin dulu\nsebelum muncul di sini';
+      action = OutlinedButton(
+        onPressed: () => _selectType('ALL'),
+        child: const Text('Tampilkan semua'),
+      );
     } else {
       title = 'Belum ada petshop terdaftar';
       subtitle =
@@ -243,10 +292,10 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
     }
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 96,
@@ -270,12 +319,9 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
-            if (filtering) ...[
+            if (action != null) ...[
               const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () => _selectType('ALL'),
-                child: const Text('Tampilkan semua'),
-              ),
+              action,
             ],
           ],
         ),
@@ -293,99 +339,75 @@ class _PetshopListScreenState extends State<PetshopListScreen> {
           _buildSearchField(),
           const SizedBox(height: 6),
           _buildCategoryChips(),
+          NearbyFilterBar(
+            value: _nearby,
+            onChanged: (v) => setState(() => _nearby = v),
+          ),
           Expanded(
             child: FutureBuilder<List<Petshop>>(
               future: _future,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                // Loader penuh hanya kalau belum ada data sama sekali;
+                // saat mengetik pencarian daftar lama tetap tampil.
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(child: PawLoader(size: 28));
                 }
                 if (snapshot.hasError) {
                   return Center(
                       child: Text('Gagal memuat: ${snapshot.error}'));
                 }
-                final shops = _applyTypeFilter(snapshot.data ?? []);
-                if (shops.isEmpty) return _buildEmpty();
+                final base = _applyTypeFilter(snapshot.data ?? []);
+                final shops = applyNearby(base, (s) => s, _nearby);
+                if (shops.isEmpty) return _buildEmpty(base);
 
-                return RefreshIndicator(
-                  color: AppColors.primary,
-                  onRefresh: () async => _load(),
-                  child: ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      10,
-                      20,
-                      24 + MediaQuery.of(context).padding.bottom,
+                return Column(
+                  children: [
+                    if (_nearby != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _nearby == 0
+                                ? '${shops.length} tempat, diurutkan dari yang terdekat'
+                                : '${shops.length} tempat dalam ${nearbyRadiusLabel(_nearby!)}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: AppColors.primary,
+                        onRefresh: _refresh,
+                        child: ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            10,
+                            20,
+                            24 + MediaQuery.of(context).padding.bottom,
+                          ),
+                          itemCount: shops.length,
+                          itemBuilder: (context, i) => _PetshopCard(
+                            petshop: shops[i],
+                            // Gagal memuat daftar premium -> anggap bisa,
+                            // jangan menempel label yang bisa salah.
+                            bookingEnabled: _enabledIds == null ||
+                                _enabledIds!.contains(shops[i].id),
+                          ),
+                        ),
+                      ),
                     ),
-                    itemCount: shops.length,
-                    itemBuilder: (context, i) => _PetshopCard(
-                      petshop: shops[i],
-                      // Gagal memuat daftar premium -> anggap bisa, jangan
-                      // menempel label yang bisa salah.
-                      bookingEnabled: _enabledIds == null ||
-                          _enabledIds!.contains(shops[i].id),
-                    ),
-                  ),
+                  ],
                 );
               },
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Chip filter kategori: oranye saat dipilih, putih saat tidak.
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChip({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : AppColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.divider,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon,
-                  size: 16,
-                  color: selected ? Colors.white : AppColors.primary),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -438,7 +460,9 @@ class _PetshopCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     image: img != null
                         ? DecorationImage(
-                            image: NetworkImage(img),
+                            // Didecode kecil (tampil 64 px) supaya daftar
+                            // panjang tidak boros memori.
+                            image: ResizeImage(NetworkImage(img), width: 200),
                             fit: BoxFit.cover,
                           )
                         : null,
@@ -464,6 +488,7 @@ class _PetshopCard extends StatelessWidget {
                       Wrap(
                         spacing: 6,
                         runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           // Jenis mitra
                           Container(
@@ -489,6 +514,8 @@ class _PetshopCard extends StatelessWidget {
                               ],
                             ),
                           ),
+                          // Jarak + pintasan ke peta rute
+                          DistancePill(shop: petshop),
                           if (!bookingEnabled)
                             Container(
                               padding: const EdgeInsets.symmetric(

@@ -11,9 +11,23 @@ enum _Phase { creating, waiting, paid, expired, failed, error }
 
 /// Layar pembayaran QRIS: menampilkan QR, hitung mundur, dan memeriksa
 /// status pembayaran otomatis. Menutup dengan `true` kalau pembayaran lunas.
+///
+/// Dipakai untuk dua produk:
+/// - Premium Pemilik Kucing: `OwnerPremiumPaymentScreen(plan: plan)`
+/// - Premium Mitra: `OwnerPremiumPaymentScreen.mitra(planCode: 'monthly')`
 class OwnerPremiumPaymentScreen extends StatefulWidget {
-  final OwnerPremiumPlan plan;
-  const OwnerPremiumPaymentScreen({super.key, required this.plan});
+  /// Kode paket di database (owner_premium_plans atau premium_plans).
+  final String planCode;
+
+  /// 'owner' (pemilik kucing) atau 'mitra'.
+  final String product;
+
+  OwnerPremiumPaymentScreen({super.key, required OwnerPremiumPlan plan})
+      : planCode = plan.code,
+        product = 'owner';
+
+  const OwnerPremiumPaymentScreen.mitra({super.key, required this.planCode})
+      : product = 'mitra';
 
   @override
   State<OwnerPremiumPaymentScreen> createState() =>
@@ -21,9 +35,12 @@ class OwnerPremiumPaymentScreen extends StatefulWidget {
 }
 
 class _OwnerPremiumPaymentScreenState extends State<OwnerPremiumPaymentScreen> {
-  static const _accent = AppColors.primary;
-
   final _service = OwnerPremiumService();
+
+  bool get _isMitra => widget.product == 'mitra';
+  Color get _accent => _isMitra ? AppColors.warning : AppColors.primary;
+  String get _productLabel =>
+      _isMitra ? 'Premium Mitra' : 'Premium Pemilik Kucing';
 
   _Phase _phase = _Phase.creating;
   OwnerPremiumOrder? _order;
@@ -59,7 +76,10 @@ class _OwnerPremiumPaymentScreenState extends State<OwnerPremiumPaymentScreen> {
       _error = '';
     });
     try {
-      final order = await _service.createQrisOrder(widget.plan.code);
+      final order = await _service.createQrisOrder(
+        widget.planCode,
+        product: widget.product,
+      );
       if (!mounted) return;
       setState(() {
         _order = order;
@@ -169,7 +189,10 @@ class _OwnerPremiumPaymentScreenState extends State<OwnerPremiumPaymentScreen> {
           icon: Icons.check_circle_rounded,
           color: AppColors.success,
           title: 'Pembayaran berhasil',
-          body: 'Premium Pemilik Kucing sudah aktif. Terima kasih!',
+          body: _isMitra
+              ? 'Premium Mitra sudah aktif. Booking online kini terbuka '
+                  'untuk usahamu. Terima kasih!'
+              : 'Premium Pemilik Kucing sudah aktif. Terima kasih!',
         );
       case _Phase.expired:
         return _buildMessage(
@@ -280,7 +303,7 @@ class _OwnerPremiumPaymentScreenState extends State<OwnerPremiumPaymentScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Premium Pemilik Kucing',
+                    Text(_productLabel,
                         style: Theme.of(context).textTheme.bodyMedium),
                     const SizedBox(height: 2),
                     Text(order.planName,
@@ -291,7 +314,7 @@ class _OwnerPremiumPaymentScreenState extends State<OwnerPremiumPaymentScreen> {
               ),
               Text(
                 formatRupiah(order.amount.toDouble()),
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 20,
                   color: _accent,

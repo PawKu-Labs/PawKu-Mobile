@@ -7,8 +7,9 @@ import 'package:pawku/features/catalog/catalog_repository.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 /// Katalog semua layanan dari Mitra yang sudah disetujui: cari berdasarkan
-/// nama layanan, nama toko, atau alamat, dan saring per kategori. Pencarian
-/// dan filter dijalankan di aplikasi dari daftar yang sudah dimuat.
+/// nama layanan, nama toko, atau alamat, saring per kategori, dan saring
+/// berdasarkan jarak dari lokasi pengguna (Terdekat / 500 m / 1 km / ...).
+/// Pencarian dan filter dijalankan di aplikasi dari daftar yang sudah dimuat.
 class CatalogScreen extends StatefulWidget {
   /// Kode kategori (mitras.mitra_type) yang langsung terpilih; null = semua.
   final String? initialType;
@@ -35,6 +36,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
   late Future<List<CatalogService>> _future;
   late String _typeFilter;
 
+  /// Filter jarak: null = mati, 0 = urut terdekat, >0 = radius (meter).
+  int? _nearby;
+
   final Map<String, GlobalKey> _chipKeys = {
     for (final c in ['ALL', ..._typeCodes]) c: GlobalKey(),
   };
@@ -54,10 +58,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
-  void _reload() {
-    setState(() {
-      _future = _repo.load();
-    });
+  /// Muat ulang dari server (abaikan cache).
+  Future<void> _reload() async {
+    if (_nearby != null) {
+      await UserLocation.instance.request(force: true);
+    }
+    if (!mounted) return;
+    final f = _repo.load(force: true);
+    setState(() => _future = f);
+    try {
+      await f;
+    } catch (_) {}
   }
 
   void _selectType(String code) {
@@ -83,6 +94,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   bool get _hasFilters =>
       _typeFilter != 'ALL' || _searchController.text.trim().isNotEmpty;
 
+  /// Saring kategori + kata kunci (tanpa filter jarak).
   List<CatalogService> _apply(List<CatalogService> all) {
     final q = _searchController.text.trim().toLowerCase();
     return all.where((c) {
@@ -137,7 +149,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
             filled: true,
             fillColor: AppColors.surface,
-            hintText: 'Cari layanan, toko, atau alamat',
+            hintText: 'Cari layanan, toko, alamat',
             prefixIcon: Container(
               margin: const EdgeInsets.all(8),
               padding: const EdgeInsets.all(6),
@@ -165,7 +177,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   Widget _typeChip(String code) {
     final info = mitraTypeInfo(code);
-    return _FilterChip(
+    return CatalogFilterChip(
       key: _chipKeys[code],
       label: info.label,
       icon: info.icon,
@@ -180,7 +192,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
       child: Row(
         children: [
-          _FilterChip(
+          CatalogFilterChip(
             key: _chipKeys['ALL'],
             label: 'Semua',
             icon: Icons.apps_rounded,
@@ -193,11 +205,37 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
+  /// [base] = hasil kategori + kata kunci sebelum filter jarak.
   /// Dibungkus scroll supaya tidak overflow saat keyboard terbuka.
-  Widget _buildEmpty() {
+  Widget _buildEmpty(List<CatalogService> base) {
     final String title;
     final String subtitle;
-    if (_hasFilters) {
+    Widget? action;
+
+    final radius = _nearby;
+    if (radius != null && radius > 0 && base.isNotEmpty) {
+      final nearest = nearestDistance(base, (c) => c.petshop);
+      title = 'Tidak ada layanan dalam ${nearbyRadiusLabel(radius)}';
+      if (nearest != null) {
+        subtitle = 'Layanan terdekat ada di '
+            '${UserLocation.format(nearest)} dari lokasimu';
+        int? next;
+        for (final r in kNearbyRadii) {
+          if (r > radius && r >= nearest) {
+            next = r;
+            break;
+          }
+        }
+        action = OutlinedButton(
+          onPressed: () => setState(() => _nearby = next ?? 0),
+          child: Text(next != null
+              ? 'Perluas ke ${nearbyRadiusLabel(next)}'
+              : 'Urutkan dari yang terdekat'),
+        );
+      } else {
+        subtitle = 'Belum ada Mitra yang menandai lokasinya di peta';
+      }
+    } else if (_hasFilters) {
       title = 'Layanan tidak ditemukan';
       subtitle = 'Coba kata kunci atau kategori lain';
     } else {
@@ -205,6 +243,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       subtitle =
           'Layanan dari Mitra yang sudah disetujui\nakan muncul di sini';
     }
+
     return Center(
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -230,6 +269,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
             Text(subtitle,
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center),
+            if (action != null) ...[
+              const SizedBox(height: 16),
+              action,
+            ],
           ],
         ),
       ),
@@ -246,14 +289,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
           _buildSearchField(),
           const SizedBox(height: 6),
           _buildCategoryChips(),
+          NearbyFilterBar(
+            value: _nearby,
+            onChanged: (v) => setState(() => _nearby = v),
+          ),
           Expanded(
             child: FutureBuilder<List<CatalogService>>(
               future: _future,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                // Loader penuh hanya kalau belum ada data sama sekali;
+                // muat ulang berikutnya tidak mengosongkan daftar.
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(child: PawLoader(size: 28));
                 }
-                if (snapshot.hasError) {
+                if (snapshot.hasError && !snapshot.hasData) {
                   return Center(
                     child: Padding(
                       padding: const EdgeInsets.all(32),
@@ -271,85 +321,54 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                   );
                 }
-                final items = _apply(snapshot.data ?? []);
-                if (items.isEmpty) return _buildEmpty();
+                final base = _apply(snapshot.data ?? []);
+                final items = applyNearby(base, (c) => c.petshop, _nearby);
+                if (items.isEmpty) return _buildEmpty(base);
 
-                return RefreshIndicator(
-                  color: AppColors.primary,
-                  onRefresh: () async => _reload(),
-                  child: ListView.builder(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      10,
-                      20,
-                      24 + MediaQuery.of(context).padding.bottom,
+                return Column(
+                  children: [
+                    if (_nearby != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _nearby == 0
+                                ? '${items.length} layanan, diurutkan dari yang terdekat'
+                                : '${items.length} layanan dalam ${nearbyRadiusLabel(_nearby!)}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        color: AppColors.primary,
+                        onRefresh: _reload,
+                        child: ListView.builder(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            10,
+                            20,
+                            24 + MediaQuery.of(context).padding.bottom,
+                          ),
+                          itemCount: items.length,
+                          itemBuilder: (context, i) =>
+                              CatalogTile(item: items[i]),
+                        ),
+                      ),
                     ),
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => CatalogTile(item: items[i]),
-                  ),
+                  ],
                 );
               },
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Chip filter kategori: oranye saat dipilih, putih saat tidak.
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChip({
-    super.key,
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : AppColors.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.divider,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon,
-                  size: 16,
-                  color: selected ? Colors.white : AppColors.primary),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
