@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/core/reminder_alarm_service.dart'; // ← baru
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
@@ -408,7 +409,7 @@ class _ReminderScreenState extends State<ReminderScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: PawLoader());
           }
           if (snapshot.hasError) {
             return Center(child: Text('Gagal memuat: ${snapshot.error}'));

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
@@ -43,6 +44,17 @@ class _ScheduleTabState extends State<ScheduleTab> {
     setState(() {
       _future = _fetch();
     });
+  }
+
+  /// Dipakai PawRefresh: muat ulang lalu tunggu selesai, jadi jejak kaki
+  /// tetap muncul sampai datanya benar-benar sudah datang.
+  Future<void> _refresh() async {
+    _load();
+    try {
+      await _future;
+    } catch (_) {
+      // Error-nya sudah ditampilkan oleh FutureBuilder.
+    }
   }
 
   Future<_ScheduleData> _fetch() async {
@@ -111,20 +123,21 @@ class _ScheduleTabState extends State<ScheduleTab> {
     return FutureBuilder<_ScheduleData>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
-          );
+        // Loader layar penuh cuma untuk muat pertama kali. Saat refresh,
+        // data lama tetap tampil dan jejak kaki muncul dari PawRefresh.
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
+          return const Center(child: PawLoader());
         }
-        if (snapshot.hasError) {
+        if (snapshot.hasError && !snapshot.hasData) {
           return Center(child: Text('Gagal memuat: ${snapshot.error}'));
         }
         final data = snapshot.data!;
 
-        return RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () async => _load(),
+        return PawRefresh(
+          onRefresh: _refresh,
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             children: [
               Center(
