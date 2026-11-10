@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -7,6 +8,9 @@ import 'package:pawku/core/utils/app_feedback.dart';
 import 'package:pawku/core/auth_gate.dart';
 import 'package:pawku/core/google_auth_service.dart';
 import 'package:pawku/features/auth/otp_screen.dart';
+import 'package:pawku/features/consent/consent_service.dart';
+import 'package:pawku/features/consent/legal_document_screen.dart';
+import 'package:pawku/features/consent/legal_texts.dart';
 
 /// Satu aturan password beserta cara mengeceknya.
 class _PasswordRule {
@@ -35,6 +39,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscureConfirmPassword = true;
   bool _isLoading = false;
 
+  /// Persetujuan Syarat & Ketentuan + Kebijakan Privasi (wajib untuk daftar,
+  /// baik lewat email maupun Google).
+  bool _agreed = false;
+  bool _showAgreeError = false;
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
+
   /// Daftar aturan password (urutan sama seperti yang ditampilkan).
   static final List<_PasswordRule> _passwordRules = [
     _PasswordRule('Minimal 8 karakter', (p) => p.length >= 8),
@@ -57,6 +68,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.initState();
     // Rebuild saat fokus berubah supaya checklist muncul/hilang.
     _passwordFocus.addListener(() => setState(() {}));
+
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () => _openLegal(
+            'Syarat & Ketentuan',
+            ConsentService.termsVersion,
+            LegalTexts.terms,
+          );
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () => _openLegal(
+            'Kebijakan Privasi',
+            ConsentService.privacyVersion,
+            LegalTexts.privacy,
+          );
   }
 
   @override
@@ -66,7 +90,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _passwordFocus.dispose();
+    _termsTap.dispose();
+    _privacyTap.dispose();
     super.dispose();
+  }
+
+  void _openLegal(String title, String version, List<LegalSection> sections) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => LegalDocumentScreen(
+          title: title,
+          version: version,
+          sections: sections,
+        ),
+      ),
+    );
   }
 
   /// Validasi password (hanya dipakai di halaman daftar).
@@ -80,6 +118,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return null;
   }
 
+  /// Cek ceklis persetujuan. Mengembalikan true jika sudah dicentang.
+  bool _ensureAgreed() {
+    if (_agreed) return true;
+    setState(() => _showAgreeError = true);
+    AppFeedback.showWarning(
+      context,
+      message:
+          'Centang persetujuan Syarat & Ketentuan dan Kebijakan Privasi terlebih dahulu.',
+    );
+    return false;
+  }
+
   Future<void> _handleRegister() async {
     if (!_formKey.currentState!.validate()) {
       AppFeedback.showWarning(
@@ -88,6 +138,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       return;
     }
+    if (!_ensureAgreed()) return;
 
     setState(() => _isLoading = true);
     try {
@@ -138,6 +189,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleGoogleRegister() async {
+    if (!_ensureAgreed()) return;
+
     setState(() => _isLoading = true);
     try {
       // Bagi Supabase, daftar & login lewat Google itu sama:
@@ -349,7 +402,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 16),
+                      // Ceklis persetujuan Syarat & Ketentuan + Kebijakan Privasi
+                      _buildAgreement(),
+                      const SizedBox(height: 20),
                       // Tombol Daftar
                       SizedBox(
                         height: 52,
@@ -459,6 +515,88 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Ceklis persetujuan Syarat & Ketentuan dan Kebijakan Privasi.
+  Widget _buildAgreement() {
+    const baseStyle = TextStyle(
+      fontFamily: 'Montserrat',
+      fontSize: 12.5,
+      fontWeight: FontWeight.w500,
+      color: AppColors.textPrimary,
+      height: 1.45,
+    );
+    const linkStyle = TextStyle(
+      fontFamily: 'Montserrat',
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
+      color: AppColors.primary,
+      height: 1.45,
+      decoration: TextDecoration.underline,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: _agreed,
+                activeColor: AppColors.primary,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: _isLoading
+                    ? null
+                    : (v) => setState(() {
+                        _agreed = v ?? false;
+                        if (_agreed) _showAgreeError = false;
+                      }),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: baseStyle,
+                  children: [
+                    const TextSpan(text: 'Saya telah membaca dan menyetujui '),
+                    TextSpan(
+                      text: 'Syarat & Ketentuan',
+                      style: linkStyle,
+                      recognizer: _termsTap,
+                    ),
+                    const TextSpan(text: ' serta '),
+                    TextSpan(
+                      text: 'Kebijakan Privasi',
+                      style: linkStyle,
+                      recognizer: _privacyTap,
+                    ),
+                    const TextSpan(text: ' PawKu.'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_showAgreeError && !_agreed)
+          const Padding(
+            padding: EdgeInsets.only(top: 6, left: 34),
+            child: Text(
+              'Persetujuan wajib dicentang untuk mendaftar',
+              style: TextStyle(
+                fontFamily: 'Montserrat',
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.danger,
+              ),
+            ),
+          ),
+      ],
     );
   }
 

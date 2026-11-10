@@ -39,23 +39,67 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
     });
   }
 
+  /// Jalankan [fn]; kalau gagal (mis. koneksi terputus sesaat) coba SEKALI
+  /// lagi setelah jeda singkat.
+  Future<T> _withRetry<T>(Future<T> Function() fn) async {
+    try {
+      return await fn();
+    } catch (_) {
+      await Future.delayed(const Duration(milliseconds: 500));
+      return await fn();
+    }
+  }
+
+  /// Ubah error teknis jadi kalimat yang bisa dimengerti pengguna.
+  String _friendlyError(Object e) {
+    final t = e.toString();
+    if (t.contains('SocketException') ||
+        t.contains('ClientException') ||
+        t.contains('HandshakeException') ||
+        t.contains('TimeoutException') ||
+        t.contains('Connection')) {
+      return 'Koneksi ke server terputus.\n'
+          'Periksa internet kamu lalu coba lagi.';
+    }
+    return 'Halaman belum bisa dimuat.\nCoba lagi ya.';
+  }
+
   Future<_DetailData> _fetch() async {
     final id = widget.petshop.id;
-    // Empat query jalan bersamaan, bukan satu-satu.
-    final (services, rating, hours, reviews, bookingEnabled) = await (
-      _service.getServices(id),
-      _service.getPetshopRating(id),
-      _service.getOperatingHours(id),
-      _service.getPetshopReviews(id),
-      _premium.isMitraBookingEnabled(id),
+    var partial = false;
+
+    /// Data pelengkap (rating, jam, ulasan, status premium): kalau gagal,
+    /// halaman tetap tampil tanpa data itu, bukan gagal total. Dulu satu
+    /// permintaan yang putus membuat seluruh halaman error.
+    Future<T?> optional<T>(Future<T> f) async {
+      try {
+        return await f;
+      } catch (_) {
+        partial = true;
+        return null;
+      }
+    }
+
+    // Lima query jalan bersamaan. Hanya daftar layanan yang wajib (dicoba
+    // ulang sekali); sisanya boleh kosong kalau gagal.
+    final (services, rating, hours, reviews, enabled) = await (
+      _withRetry(() => _service.getServices(id)),
+      optional(_service.getPetshopRating(id)),
+      optional(_service.getOperatingHours(id)),
+      optional(_service.getPetshopReviews(id)),
+      optional(_premium.isMitraBookingEnabled(id)),
     ).wait;
+
     return _DetailData(
       services: services,
-      avgRating: rating.avg,
-      reviewCount: rating.count,
-      hours: hours,
-      reviews: reviews,
-      bookingEnabled: bookingEnabled,
+      avgRating: rating?.avg,
+      reviewCount: rating?.count ?? 0,
+      hours: hours ?? const [],
+      reviews: reviews ?? const [],
+      // Status premium gagal dicek -> anggap bisa; kalau memang belum
+      // premium, database tetap menolak saat booking.
+      bookingEnabled: enabled ?? true,
+      partial: partial,
     );
   }
 
@@ -140,9 +184,12 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('Gagal memuat: ${snapshot.error}',
+                            const Icon(Icons.wifi_off_rounded,
+                                size: 44, color: AppColors.textSecondary),
+                            const SizedBox(height: 14),
+                            Text(_friendlyError(snapshot.error!),
                                 textAlign: TextAlign.center),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
                             OutlinedButton(
                                 onPressed: _load,
                                 child: const Text('Coba lagi')),
@@ -197,6 +244,12 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // ---------- INFO SEBAGIAN GAGAL DIMUAT ----------
+              if (data.partial) ...[
+                _PartialBanner(onRetry: _load),
+                const SizedBox(height: 12),
+              ],
+
               // ---------- NAMA + STATUS ----------
               Text(p.name,
                   style: const TextStyle(
@@ -262,6 +315,8 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
                           width: 76,
                           height: 76,
                           fit: BoxFit.cover,
+                          // Tampil 76 px; decode kecil supaya hemat memori.
+                          cacheWidth: 230,
                           errorBuilder: (_, __, ___) => Container(
                             width: 76,
                             height: 76,
@@ -471,6 +526,44 @@ class _PetshopDetailScreenState extends State<PetshopDetailScreen> {
 // =====================================================================
 // Komponen
 // =====================================================================
+
+/// Pemberitahuan kalau sebagian info (rating, jam, ulasan) gagal dimuat.
+class _PartialBanner extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _PartialBanner({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded,
+              size: 18, color: AppColors.warning),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Sebagian info (rating, jam, ulasan) belum termuat.',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: const Text('Muat ulang',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Hero extends StatelessWidget {
   final String? imageUrl;
@@ -1316,6 +1409,10 @@ class _DetailData {
 
   /// false = pemilik Mitra belum premium, booking online belum bisa dipakai.
   final bool bookingEnabled;
+
+  /// true = sebagian data pelengkap (rating, jam, ulasan, status premium)
+  /// gagal dimuat; halaman tetap tampil dengan pilihan "Muat ulang".
+  final bool partial;
   _DetailData({
     required this.services,
     this.avgRating,
@@ -1323,6 +1420,7 @@ class _DetailData {
     required this.hours,
     required this.reviews,
     this.bookingEnabled = true,
+    this.partial = false,
   });
 }
 

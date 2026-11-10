@@ -6,12 +6,14 @@ import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/booking/petshop_detail_screen.dart';
 import 'package:pawku/features/booking/services/booking_service.dart';
 import 'package:pawku/features/catalog/catalog_cards.dart';
+import 'package:pawku/features/catalog/catalog_repository.dart';
 import 'package:pawku/features/premium/services/premium_service.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 /// Detail satu layanan dari katalog: foto (geser), harga, info layanan,
-/// toko penyedia, dan tombol booking. Booking online hanya aktif kalau
-/// pemilik Mitra premium; selain itu tombol terkunci.
+/// pratinjau peta + jarak + rute ke toko, toko penyedia, dan tombol booking.
+/// Booking online hanya aktif kalau pemilik Mitra premium; selain itu
+/// tombol terkunci.
 class ServiceDetailScreen extends StatefulWidget {
   final CatalogService item;
   const ServiceDetailScreen({super.key, required this.item});
@@ -229,6 +231,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   Widget _buildBody(BuildContext context, _Extra extra) {
     final info = _info;
     final hasRoomClass = _isHotel && (_s.roomClass ?? '').isNotEmpty;
+    final hasCoords = _p.latitude != null && _p.longitude != null;
 
     return ListView(
       padding: EdgeInsets.zero,
@@ -255,6 +258,8 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                       color: AppColors.mitraHotel,
                     ),
                   if (widget.item.isPremium == true) const PremiumBadge(),
+                  if (SchedulePill.shows(widget.item))
+                    SchedulePill(item: widget.item),
                   if (extra.avgRating != null)
                     _Pill(
                       icon: Icons.star_rounded,
@@ -405,6 +410,18 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                 const SizedBox(height: 14),
                 _UnavailableBanner(label: info.label),
               ],
+              ..._scheduleNotice(extra),
+
+              // ---------- LOKASI & RUTE ----------
+              // Pratinjau peta + jarak + jalur ke toko; ketuk peta untuk
+              // membuka peta penuh.
+              if (hasCoords) ...[
+                const SizedBox(height: 22),
+                Text('Lokasi & Rute',
+                    style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: 10),
+                RoutePreview(shop: _p),
+              ],
 
               // ---------- TOKO ----------
               const SizedBox(height: 22),
@@ -468,6 +485,18 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
         ),
       ],
     );
+  }
+
+  /// Peringatan di halaman detail kalau layanan belum punya jadwal (atau
+  /// semuanya penuh), supaya pengguna tahu sebelum menekan Booking.
+  List<Widget> _scheduleNotice(_Extra extra) {
+    if (_isHotel || !extra.bookingEnabled) return const [];
+    final s = CatalogRepository.scheduleOf(_s.id);
+    if (s == null || s.available > 0) return const [];
+    return [
+      const SizedBox(height: 14),
+      _ScheduleBanner(full: s.upcoming > 0),
+    ];
   }
 
   // ---------------------------------------------------------------
@@ -661,6 +690,58 @@ class _UnavailableBanner extends StatelessWidget {
                 Text(
                   '$label ini belum membuka booking lewat aplikasi. '
                   'Harga dan info layanan tetap bisa dilihat.',
+                  style: const TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Peringatan: layanan belum punya jadwal tersedia.
+class _ScheduleBanner extends StatelessWidget {
+  /// true = ada jadwal tapi semuanya penuh; false = belum ada jadwal sama sekali.
+  final bool full;
+  const _ScheduleBanner({required this.full});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = full ? AppColors.warning : AppColors.danger;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.event_busy_rounded, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  full ? 'Jadwal sedang penuh' : 'Belum ada jadwal tersedia',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  full
+                      ? 'Semua jadwal layanan ini sudah penuh. Coba lagi '
+                          'nanti atau cek layanan lain.'
+                      : 'Petshop belum membuka jadwal untuk layanan ini, '
+                          'jadi booking belum bisa dilakukan.',
                   style: const TextStyle(
                       fontSize: 11.5,
                       height: 1.35,

@@ -5,6 +5,7 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/auth/login_screen.dart';
 import 'package:pawku/features/auth/pet_setup_screen.dart';
+import 'package:pawku/features/consent/consent_gate.dart';
 import 'package:pawku/features/home/home_screen.dart';
 import 'package:pawku/admin/admin_dashboard_screen.dart';
 
@@ -204,13 +205,16 @@ class _UserRouterState extends State<_UserRouter> {
           return const LoginScreen();
         }
 
-        if (!profile.onboardingCompleted) {
-          return PetSetupScreen(
-            ownerName: profile.fullName ?? 'Pengguna PawKu',
-          );
-        }
+        // Tujuan setelah login: setup kucing (user baru) atau Beranda/Admin.
+        final Widget destination = !profile.onboardingCompleted
+            ? PetSetupScreen(ownerName: profile.fullName ?? 'Pengguna PawKu')
+            : _routeByRole(profile.role);
 
-        return _routeByRole(profile.role);
+        // Semua user (email, Google, sesi lama) wajib sudah menyetujui
+        // Syarat & Ketentuan + Kebijakan Privasi versi terbaru SEBELUM
+        // masuk ke setup kucing / Beranda. Persetujuan dicatat ke tabel
+        // user_consents di Supabase.
+        return ConsentGate(key: ValueKey(profile.id), child: destination);
       },
     );
   }

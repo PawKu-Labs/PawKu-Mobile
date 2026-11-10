@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
+import 'package:pawku/features/catalog/catalog_repository.dart';
 import 'package:pawku/features/catalog/service_detail_screen.dart';
 import 'package:pawku/mitra/mitra_type_style.dart';
 
@@ -298,10 +299,14 @@ class NearbyFilterBar extends StatefulWidget {
   final int? value;
   final ValueChanged<int?> onChanged;
 
+  /// Chip tambahan di awal baris (mis. "Siap booking" di Katalog).
+  final List<Widget> leading;
+
   const NearbyFilterBar({
     super.key,
     required this.value,
     required this.onChanged,
+    this.leading = const [],
   });
 
   @override
@@ -351,6 +356,7 @@ class _NearbyFilterBarState extends State<NearbyFilterBar> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
       child: Row(
         children: [
+          ...widget.leading,
           CatalogFilterChip(
             label: 'Terdekat',
             icon: Icons.near_me_rounded,
@@ -415,6 +421,132 @@ class DistancePill extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Hari ini 13.30", "Besok 09.00", "12 Nov 13.30" (jam dinding WIB).
+String formatNextSlot(DateTime t) {
+  final now = ServiceSlot.nowWib;
+  final days = DateTime.utc(t.year, t.month, t.day)
+      .difference(DateTime.utc(now.year, now.month, now.day))
+      .inDays;
+  String two(int n) => n.toString().padLeft(2, '0');
+  final clock = '${two(t.hour)}.${two(t.minute)}';
+  if (days <= 0) return 'Hari ini $clock';
+  if (days == 1) return 'Besok $clock';
+  const m = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  ];
+  return '${t.day} ${m[t.month - 1]} $clock';
+}
+
+/// Layanan yang benar-benar bisa dibooking sekarang: Mitra premium dan
+/// (untuk non-hotel) punya jadwal dengan kuota tersisa. Kalau data jadwal
+/// tidak diketahui, layanan TIDAK disembunyikan.
+bool isReadyToBook(CatalogService c) {
+  if (c.isPremium == false) return false;
+  if (c.petshop.mitraType == 'PAW_HOTEL') return true; // booking per tanggal
+  final s = CatalogRepository.scheduleOf(c.service.id);
+  return s == null || s.available > 0;
+}
+
+/// Label status jadwal layanan di katalog: "Jadwal Hari ini 13.30" (hijau),
+/// "Jadwal penuh" (kuning), "Belum ada jadwal" (merah), "Booking belum aktif"
+/// (abu-abu, Mitra belum premium), atau "Booking per tanggal" (biru, hotel).
+/// Kalau data jadwal tidak diketahui, tanpa label. [compact] = teks lebih
+/// pendek untuk kartu sempit.
+class SchedulePill extends StatelessWidget {
+  final CatalogService item;
+  final bool compact;
+  final bool onPhoto;
+  const SchedulePill({
+    super.key,
+    required this.item,
+    this.compact = false,
+    this.onPhoto = false,
+  });
+
+  static ({String text, IconData icon, Color color})? _spec(
+      CatalogService item, bool compact) {
+    // Mitra belum premium: booking online belum aktif.
+    if (item.isPremium == false) {
+      return (
+        text: compact ? 'Belum aktif' : 'Booking belum aktif',
+        icon: Icons.lock_outline_rounded,
+        color: AppColors.textSecondary,
+      );
+    }
+    // Hotel tidak memakai jadwal: booking per tanggal menginap.
+    if (item.petshop.mitraType == 'PAW_HOTEL') {
+      return (
+        text: compact ? 'Pilih tanggal' : 'Booking per tanggal',
+        icon: Icons.calendar_month_rounded,
+        color: AppColors.info,
+      );
+    }
+    final s = CatalogRepository.scheduleOf(item.service.id);
+    if (s == null) return null;
+    if (s.available > 0) {
+      final next = s.nextStart;
+      final when = next != null ? formatNextSlot(next) : null;
+      return (
+        text: when != null
+            ? (compact ? when : 'Jadwal $when')
+            : (compact ? 'Ada jadwal' : 'Jadwal tersedia'),
+        icon: Icons.event_available_rounded,
+        color: AppColors.success,
+      );
+    }
+    if (s.upcoming > 0) {
+      return (
+        text: 'Jadwal penuh',
+        icon: Icons.event_busy_rounded,
+        color: AppColors.warning,
+      );
+    }
+    return (
+      text: 'Belum ada jadwal',
+      icon: Icons.event_busy_rounded,
+      color: AppColors.danger,
+    );
+  }
+
+  /// Apakah label ini akan tampil (supaya Wrap tidak menyisakan celah).
+  static bool shows(CatalogService item) => _spec(item, false) != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = _spec(item, compact);
+    if (spec == null) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: onPhoto
+            ? Colors.white.withValues(alpha: 0.95)
+            : spec.color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(spec.icon, size: 12, color: spec.color),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              spec.text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: spec.color,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -666,6 +798,10 @@ class CatalogFeaturedCard extends StatelessWidget {
                           ],
                         ],
                       ),
+                      if (SchedulePill.shows(item)) ...[
+                        const SizedBox(height: 6),
+                        SchedulePill(item: item, compact: true),
+                      ],
                       const SizedBox(height: 6),
                       Text(
                         catalogPriceText(item),
@@ -764,6 +900,8 @@ class CatalogTile extends StatelessWidget {
                         children: [
                           _CategoryPill(info: info),
                           DistancePill(shop: item.petshop),
+                          if (SchedulePill.shows(item))
+                            SchedulePill(item: item),
                           if (item.avgRating != null)
                             _RatingInline(item: item, showCount: true),
                           if (item.isPremium == true) const PremiumBadge(),
@@ -857,11 +995,458 @@ class CatalogSectionHeader extends StatelessWidget {
 // PETA RUTE
 // =====================================================================
 
-class _RouteInfo {
+/// Rute jalan dari server demo OSRM (gratis, tanpa API key). Hasil disimpan
+/// 10 menit di memori (kunci = koordinat dibulatkan ~10 m), jadi membuka
+/// halaman yang sama berulang kali tidak memanggil server lagi.
+class RoadRoute {
   final List<LatLng> points;
   final double meters;
   final double seconds;
-  const _RouteInfo(this.points, this.meters, this.seconds);
+  const RoadRoute(this.points, this.meters, this.seconds);
+
+  static final Map<String, ({RoadRoute route, DateTime at})> _cache = {};
+  static const _ttl = Duration(minutes: 10);
+
+  /// null = gagal (tanpa internet, server sibuk, atau rute tak ditemukan).
+  static Future<RoadRoute?> fetch(LatLng a, LatLng b) async {
+    String r(double v) => v.toStringAsFixed(4);
+    final key = '${r(a.latitude)},${r(a.longitude)};'
+        '${r(b.latitude)},${r(b.longitude)}';
+    final hit = _cache[key];
+    if (hit != null && DateTime.now().difference(hit.at) < _ttl) {
+      return hit.route;
+    }
+    final route = await _download(a, b);
+    if (route != null) {
+      if (_cache.length >= 30) _cache.remove(_cache.keys.first);
+      _cache[key] = (route: route, at: DateTime.now());
+    }
+    return route;
+  }
+
+  static Future<RoadRoute?> _download(LatLng a, LatLng b) async {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final uri = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/'
+        '${a.longitude},${a.latitude};${b.longitude},${b.latitude}'
+        '?overview=full&geometries=geojson',
+      );
+      final req = await client.getUrl(uri);
+      req.headers.set(HttpHeaders.userAgentHeader, 'PawKu/1.0 (io.pawku.app)');
+      final res = await req.close().timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) return null;
+      final body = await res.transform(utf8.decoder).join();
+      final json = jsonDecode(body) as Map<String, dynamic>;
+      final routes = json['routes'] as List?;
+      if (routes == null || routes.isEmpty) return null;
+      final r = routes.first as Map<String, dynamic>;
+      final coords = (r['geometry']['coordinates'] as List);
+      final pts = <LatLng>[
+        for (final c in coords)
+          LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+      ];
+      if (pts.length < 2) return null;
+      return RoadRoute(
+        pts,
+        (r['distance'] as num).toDouble(),
+        (r['duration'] as num).toDouble(),
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
+/// "12 mnt", "1 j 5 mnt".
+String formatDuration(double seconds) {
+  final m = (seconds / 60).round();
+  if (m < 1) return '< 1 mnt';
+  if (m < 60) return '$m mnt';
+  final h = m ~/ 60;
+  final r = m % 60;
+  return r == 0 ? '$h j' : '$h j $r mnt';
+}
+
+/// Buka Google Maps untuk navigasi belokan-demi-belokan ke toko.
+Future<void> openGoogleMapsDirections(
+    BuildContext context, Petshop shop) async {
+  final la = shop.latitude;
+  final lo = shop.longitude;
+  if (la == null || lo == null) return;
+  final uri = Uri.parse(
+    'https://www.google.com/maps/dir/?api=1'
+    '&destination=$la,$lo&travelmode=driving',
+  );
+  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Gak bisa membuka Google Maps')),
+    );
+  }
+}
+
+/// Pratinjau peta + jarak + rute yang bisa ditempel di halaman mana pun
+/// (dipakai di detail layanan). Peta tidak bisa digeser supaya tidak
+/// mengganggu gulir halaman; ketuk peta untuk membuka peta penuh.
+///
+/// Lokasi pengguna diambil diam-diam kalau izin sudah pernah diberikan.
+/// Kalau belum, peta tetap menampilkan lokasi toko dan ada tombol untuk
+/// menyalakan jarak & rute (di situ izin baru diminta).
+class RoutePreview extends StatefulWidget {
+  final Petshop shop;
+  final double height;
+  const RoutePreview({super.key, required this.shop, this.height = 210});
+
+  @override
+  State<RoutePreview> createState() => _RoutePreviewState();
+}
+
+class _RoutePreviewState extends State<RoutePreview> {
+  bool _loading = true;
+  bool _asking = false;
+  bool _routeFailed = false;
+  LocationProblem? _problem;
+  RoadRoute? _route;
+
+  Petshop get _shop => widget.shop;
+
+  LatLng? get _shopPoint {
+    final la = _shop.latitude;
+    final lo = _shop.longitude;
+    return (la == null || lo == null) ? null : LatLng(la, lo);
+  }
+
+  LatLng? get _userPoint {
+    final p = UserLocation.instance.position;
+    return p == null ? null : LatLng(p.latitude, p.longitude);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await UserLocation.instance.warmUp();
+    if (!mounted) return;
+    if (UserLocation.instance.hasPosition) {
+      await _loadRoute();
+    } else {
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadRoute() async {
+    final u = _userPoint;
+    final s = _shopPoint;
+    if (u == null || s == null) {
+      setState(() => _loading = false);
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _routeFailed = false;
+    });
+    final r = await RoadRoute.fetch(u, s);
+    if (!mounted) return;
+    setState(() {
+      _route = r;
+      _routeFailed = r == null;
+      _loading = false;
+    });
+  }
+
+  Future<void> _enable() async {
+    setState(() {
+      _asking = true;
+      _problem = null;
+    });
+    final p = await UserLocation.instance.request();
+    if (!mounted) return;
+    if (p != null) {
+      setState(() {
+        _asking = false;
+        _problem = p;
+      });
+      return;
+    }
+    setState(() => _asking = false);
+    await _loadRoute();
+  }
+
+  Widget _line(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 16, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _buildMap(LatLng shop, LatLng? user) {
+    final route = _route;
+    final pts = <LatLng>[shop];
+    if (user != null) pts.add(user);
+    if (route != null) pts.addAll(route.points);
+
+    // Peta dibangun ulang (kunci berbeda) saat lokasi / rute datang,
+    // supaya kamera otomatis memuat seluruh rute.
+    final mapKey = ValueKey(
+        route != null ? 'route' : (user != null ? 'user' : 'shop'));
+
+    return SizedBox(
+      height: widget.height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: FlutterMap(
+                key: mapKey,
+                options: MapOptions(
+                  initialCenter: shop,
+                  initialZoom: 15,
+                  initialCameraFit: user == null
+                      ? null
+                      : CameraFit.bounds(
+                          bounds: LatLngBounds.fromPoints(pts),
+                          padding: const EdgeInsets.all(36),
+                          maxZoom: 17,
+                        ),
+                  interactionOptions:
+                      const InteractionOptions(flags: InteractiveFlag.none),
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'io.pawku.app',
+                  ),
+                  if (route != null)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: route.points,
+                          strokeWidth: 4.5,
+                          color: AppColors.primary,
+                        ),
+                      ],
+                    )
+                  else if (user != null)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: [user, shop],
+                          strokeWidth: 3,
+                          color: AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  MarkerLayer(
+                    markers: [
+                      if (user != null)
+                        Marker(
+                          point: user,
+                          width: 22,
+                          height: 22,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.info,
+                              shape: BoxShape.circle,
+                              border:
+                                  Border.all(color: Colors.white, width: 3),
+                            ),
+                          ),
+                        ),
+                      Marker(
+                        point: shop,
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.topCenter,
+                        child: const Icon(
+                          Icons.location_on_rounded,
+                          size: 38,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const RichAttributionWidget(
+                    attributions: [
+                      TextSourceAttribution('OpenStreetMap contributors'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Ketuk di mana saja pada peta = buka peta penuh.
+          Positioned.fill(
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(onTap: () => openRoute(context, _shop)),
+            ),
+          ),
+          Positioned(
+            top: 10,
+            right: 10,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.95),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.open_in_full_rounded,
+                    size: 16, color: AppColors.textPrimary),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shop = _shopPoint;
+    if (shop == null) return const SizedBox.shrink();
+    final user = _userPoint;
+    final route = _route;
+    final problem = _problem;
+    final straight = UserLocation.instance.distanceToShop(_shop);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildMap(shop, user),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        PawLoader(size: 20),
+                        SizedBox(width: 10),
+                        Text('Mencari rute...'),
+                      ],
+                    ),
+                  )
+                else if (problem != null) ...[
+                  _line(Icons.location_off_rounded,
+                      UserLocation.problemText(problem)),
+                  if (UserLocation.canFix(problem))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: OutlinedButton(
+                        onPressed: () => UserLocation.fix(problem),
+                        child: Text(UserLocation.fixLabel(problem)),
+                      ),
+                    ),
+                ] else if (user == null) ...[
+                  _line(
+                    Icons.my_location_rounded,
+                    'Aktifkan lokasi untuk melihat jarak dan rute dari '
+                    'posisimu.',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _asking ? null : _enable,
+                          icon: const Icon(Icons.near_me_rounded, size: 16),
+                          label: const Text('Tampilkan jarak & rute'),
+                        ),
+                        if (_asking) ...[
+                          const SizedBox(width: 10),
+                          const PawLoader(size: 20),
+                        ],
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  if (straight != null)
+                    _line(Icons.straighten_rounded,
+                        'Jarak lurus ${UserLocation.format(straight)}'),
+                  if (route != null)
+                    _line(
+                      Icons.alt_route_rounded,
+                      'Lewat jalan ${UserLocation.format(route.meters)} '
+                      '• sekitar ${formatDuration(route.seconds)} naik '
+                      'kendaraan',
+                    ),
+                  if (_routeFailed)
+                    _line(
+                      Icons.wifi_off_rounded,
+                      'Rute jalan belum bisa dimuat. Garis abu-abu hanya '
+                      'jarak lurus.',
+                    ),
+                ],
+                if (_shop.address != null) ...[
+                  _line(Icons.location_on_rounded, _shop.address!),
+                ],
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => openRoute(context, _shop),
+                        icon: const Icon(Icons.map_rounded, size: 16),
+                        label: const Text('Peta penuh'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () =>
+                            openGoogleMapsDirections(context, _shop),
+                        icon: const Icon(Icons.navigation_rounded, size: 16),
+                        label: const Text('Navigasi'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Peta rute dari lokasi pengguna ke toko: marker, garis rute jalan,
@@ -884,7 +1469,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   LocationProblem? _problem;
   bool _loading = false;
   bool _routeFailed = false;
-  _RouteInfo? _route;
+  RoadRoute? _route;
 
   Petshop get _shop => widget.shop;
 
@@ -928,8 +1513,8 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     }
     final u = _userPoint;
     final s = _shopPoint;
-    _RouteInfo? route;
-    if (u != null && s != null) route = await _fetchRoute(u, s);
+    RoadRoute? route;
+    if (u != null && s != null) route = await RoadRoute.fetch(u, s);
     if (!mounted) return;
     setState(() {
       _route = route;
@@ -937,42 +1522,6 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
       _loading = false;
     });
     _fitCamera();
-  }
-
-  Future<_RouteInfo?> _fetchRoute(LatLng a, LatLng b) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final uri = Uri.parse(
-        'https://router.project-osrm.org/route/v1/driving/'
-        '${a.longitude},${a.latitude};${b.longitude},${b.latitude}'
-        '?overview=full&geometries=geojson',
-      );
-      final req = await client.getUrl(uri);
-      req.headers.set(HttpHeaders.userAgentHeader, 'PawKu/1.0 (io.pawku.app)');
-      final res = await req.close().timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200) return null;
-      final body = await res.transform(utf8.decoder).join();
-      final json = jsonDecode(body) as Map<String, dynamic>;
-      final routes = json['routes'] as List?;
-      if (routes == null || routes.isEmpty) return null;
-      final r = routes.first as Map<String, dynamic>;
-      final coords = (r['geometry']['coordinates'] as List);
-      final pts = <LatLng>[
-        for (final c in coords)
-          LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
-      ];
-      if (pts.length < 2) return null;
-      return _RouteInfo(
-        pts,
-        (r['distance'] as num).toDouble(),
-        (r['duration'] as num).toDouble(),
-      );
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
-    }
   }
 
   void _fitCamera() {
@@ -997,29 +1546,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     });
   }
 
-  Future<void> _openGoogleMaps() async {
-    final s = _shopPoint;
-    if (s == null) return;
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1'
-      '&destination=${s.latitude},${s.longitude}&travelmode=driving',
-    );
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gak bisa membuka Google Maps')),
-      );
-    }
-  }
-
-  String _durationText(double seconds) {
-    final m = (seconds / 60).round();
-    if (m < 1) return '< 1 mnt';
-    if (m < 60) return '$m mnt';
-    final h = m ~/ 60;
-    final r = m % 60;
-    return r == 0 ? '$h j' : '$h j $r mnt';
-  }
+  Future<void> _openGoogleMaps() => openGoogleMapsDirections(context, _shop);
 
   @override
   Widget build(BuildContext context) {
@@ -1234,7 +1761,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
               _line(
                 Icons.alt_route_rounded,
                 'Lewat jalan ${UserLocation.format(route.meters)} '
-                '• sekitar ${_durationText(route.seconds)} naik kendaraan',
+                '• sekitar ${formatDuration(route.seconds)} naik kendaraan',
               ),
             if (_routeFailed)
               _line(

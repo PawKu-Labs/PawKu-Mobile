@@ -244,7 +244,8 @@ class HomeTabState extends State<HomeTab> {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 248,
+          // Tinggi cukup untuk foto + label jadwal tanpa overflow.
+          height: 276,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 14),

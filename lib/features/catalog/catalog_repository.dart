@@ -2,17 +2,50 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/premium/services/premium_service.dart';
 
+/// Ringkasan jadwal MENDATANG satu layanan (untuk label di katalog).
+class ServiceSchedule {
+  /// Jumlah jadwal yang belum lewat jam selesainya.
+  final int upcoming;
+
+  /// Dari jadwal itu, berapa yang kuotanya belum penuh.
+  final int available;
+
+  /// Mulai jadwal terdekat yang masih punya kuota (jam dinding WIB).
+  final DateTime? nextStart;
+
+  const ServiceSchedule({
+    required this.upcoming,
+    required this.available,
+    this.nextStart,
+  });
+
+  static const none = ServiceSchedule(upcoming: 0, available: 0);
+}
+
 /// Sumber data katalog layanan (Beranda dan layar Katalog).
 ///
 /// Hasil disimpan sebentar di memori ([_ttl]) dan dipakai bersama oleh
 /// Beranda dan layar Katalog, jadi membuka Katalog tepat setelah Beranda
-/// tidak mengulang 3 panggilan ke server. Tarik-untuk-segarkan memakai
+/// tidak mengulang panggilan ke server. Tarik-untuk-segarkan memakai
 /// `load(force: true)`.
 class CatalogRepository {
   static List<CatalogService>? _cache;
   static DateTime? _cachedAt;
   static Future<List<CatalogService>>? _inflight;
   static const _ttl = Duration(seconds: 90);
+
+  /// id layanan -> ringkasan jadwal. null = tidak diketahui (fungsi database
+  /// `catalog_slot_summary` belum dibuat atau gagal dipanggil); dalam kasus
+  /// itu kartu tidak menampilkan label jadwal sama sekali.
+  static Map<String, ServiceSchedule>? _schedule;
+
+  /// Jadwal mendatang sebuah layanan. null = tidak diketahui (jangan
+  /// tampilkan label apa pun); layanan tanpa jadwal = [ServiceSchedule.none].
+  static ServiceSchedule? scheduleOf(String serviceId) {
+    final m = _schedule;
+    if (m == null) return null;
+    return m[serviceId] ?? ServiceSchedule.none;
+  }
 
   /// Buang cache (mis. setelah Mitra mengubah layanan).
   static void invalidate() {
@@ -42,12 +75,14 @@ class CatalogRepository {
   }
 
   Future<List<CatalogService>> _fetchAll() async {
-    // Tiga panggilan jalan bersamaan.
-    final (items, enabledIds, ratings) = await (
+    // Empat panggilan jalan bersamaan.
+    final (items, enabledIds, ratings, schedule) = await (
       _fetchServices(),
       PremiumService().getBookingEnabledMitraIds(),
       _fetchRatings(),
+      _fetchSchedule(),
     ).wait;
+    _schedule = schedule;
 
     // enabledIds null = gagal dimuat -> status premium "tidak diketahui".
     final annotated = [
@@ -105,6 +140,28 @@ class CatalogRepository {
       return out;
     } catch (_) {
       return {};
+    }
+  }
+
+  /// Ringkasan jadwal mendatang semua layanan dalam satu panggilan (fungsi
+  /// database `catalog_slot_summary`, security definer). Gagal / belum
+  /// dibuat = null, jadi katalog tetap tampil tanpa label jadwal.
+  Future<Map<String, ServiceSchedule>?> _fetchSchedule() async {
+    try {
+      final res = await supabase.rpc('catalog_slot_summary');
+      final out = <String, ServiceSchedule>{};
+      for (final row in (res as List)) {
+        final m = row as Map<String, dynamic>;
+        final ns = m['next_start'] as String?;
+        out['${m['service_id']}'] = ServiceSchedule(
+          upcoming: (m['upcoming'] as num?)?.toInt() ?? 0,
+          available: (m['available'] as num?)?.toInt() ?? 0,
+          nextStart: ns == null ? null : DateTime.tryParse(ns),
+        );
+      }
+      return out;
+    } catch (_) {
+      return null;
     }
   }
 }

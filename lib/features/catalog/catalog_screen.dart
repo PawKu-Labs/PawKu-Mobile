@@ -39,6 +39,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Filter jarak: null = mati, 0 = urut terdekat, >0 = radius (meter).
   int? _nearby;
 
+  /// true = hanya layanan yang siap dibooking (Mitra premium dan, selain
+  /// hotel, punya jadwal dengan kuota tersisa).
+  bool _onlyReady = false;
+
   final Map<String, GlobalKey> _chipKeys = {
     for (final c in ['ALL', ..._typeCodes]) c: GlobalKey(),
   };
@@ -92,12 +96,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
       : mitraTypeInfo(_typeFilter).label;
 
   bool get _hasFilters =>
-      _typeFilter != 'ALL' || _searchController.text.trim().isNotEmpty;
+      _typeFilter != 'ALL' ||
+      _onlyReady ||
+      _searchController.text.trim().isNotEmpty;
 
   /// Saring kategori + kata kunci (tanpa filter jarak).
   List<CatalogService> _apply(List<CatalogService> all) {
     final q = _searchController.text.trim().toLowerCase();
     return all.where((c) {
+      if (_onlyReady && !isReadyToBook(c)) return false;
       if (_typeFilter != 'ALL' &&
           mitraTypeInfo(c.petshop.mitraType).code != _typeFilter) {
         return false;
@@ -235,6 +242,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
       } else {
         subtitle = 'Belum ada Mitra yang menandai lokasinya di peta';
       }
+    } else if (_onlyReady && base.isEmpty) {
+      title = 'Belum ada layanan siap booking';
+      subtitle = 'Layanan yang jadwalnya kosong atau penuh disembunyikan.\n'
+          'Matikan filter "Siap booking" untuk melihat semuanya.';
+      action = OutlinedButton(
+        onPressed: () => setState(() => _onlyReady = false),
+        child: const Text('Tampilkan semua'),
+      );
     } else if (_hasFilters) {
       title = 'Layanan tidak ditemukan';
       subtitle = 'Coba kata kunci atau kategori lain';
@@ -292,6 +307,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
           NearbyFilterBar(
             value: _nearby,
             onChanged: (v) => setState(() => _nearby = v),
+            leading: [
+              CatalogFilterChip(
+                label: 'Siap booking',
+                icon: Icons.event_available_rounded,
+                selected: _onlyReady,
+                onTap: () => setState(() => _onlyReady = !_onlyReady),
+              ),
+            ],
           ),
           Expanded(
             child: FutureBuilder<List<CatalogService>>(
