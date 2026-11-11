@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pawku/core/reconnect_refresh.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/features/home/widgets/home_tab.dart';
 import 'package:pawku/features/home/widgets/layanan_tab.dart';
@@ -23,7 +24,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with ReconnectRefresh {
   int _currentIndex = _kTabHome;
 
   final _homeKey = GlobalKey<HomeTabState>();
@@ -45,6 +46,13 @@ class _HomeScreenState extends State<HomeScreen> {
     const ScheduleTab(),
     ProfileTab(onChanged: () => _homeStale = true),
   ];
+
+  /// Dipanggil otomatis saat koneksi pulih (offline -> online):
+  /// muat ulang Beranda supaya error lama saat offline hilang.
+  @override
+  void onReconnected() {
+    _homeKey.currentState?.refresh();
+  }
 
   void _select(int i) {
     if (i == _currentIndex) return;
