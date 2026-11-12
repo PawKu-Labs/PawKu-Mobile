@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/paw_loader.dart';
+import 'package:pawku/core/app_network_image.dart';
+import 'package:pawku/core/error_view.dart';
+import 'package:pawku/core/reconnect_refresh.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/health_tracker/models/health_models.dart';
@@ -28,7 +31,7 @@ class ScheduleTab extends StatefulWidget {
   State<ScheduleTab> createState() => _ScheduleTabState();
 }
 
-class _ScheduleTabState extends State<ScheduleTab> {
+class _ScheduleTabState extends State<ScheduleTab> with ReconnectRefresh {
   final _healthService = HealthService();
   final _catService = CatService();
   int _segment = 0;
@@ -39,6 +42,11 @@ class _ScheduleTabState extends State<ScheduleTab> {
     super.initState();
     _load();
   }
+
+  /// Dipanggil otomatis saat koneksi pulih (offline -> online):
+  /// muat ulang jadwal supaya error lama saat offline hilang.
+  @override
+  void onReconnected() => _load();
 
   void _load() {
     setState(() {
@@ -130,7 +138,12 @@ class _ScheduleTabState extends State<ScheduleTab> {
           return const Center(child: PawLoader());
         }
         if (snapshot.hasError && !snapshot.hasData) {
-          return Center(child: Text('Gagal memuat: ${snapshot.error}'));
+          debugPrint('SCHEDULE LOAD ERROR: ${snapshot.error}');
+          return ErrorRetryView(
+            error: snapshot.error!,
+            title: 'Gagal memuat jadwal',
+            onRetry: _load,
+          );
         }
         final data = snapshot.data!;
 
@@ -226,7 +239,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
                     ? AppColors.primarySoft
                     : typeColor.withValues(alpha: 0.15),
                 backgroundImage: catPhoto != null
-                    ? NetworkImage(catPhoto)
+                    ? cachedImageProvider(catPhoto, width: 150)
                     : null,
                 child: catPhoto == null
                     ? Icon(_iconFor(r.reminderType), color: typeColor)

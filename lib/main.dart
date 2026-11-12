@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -23,33 +25,45 @@ Future<void> _firebaseBackgroundHandler(RemoteMessage message) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Hanya yang BENAR-BENAR dibutuhkan layar pertama yang ditunggu di sini.
   await SupabaseConfig.initialize();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Daftarkan handler background sebelum runApp
   FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
+  // Pantau koneksi ke server; halaman "tidak ada koneksi" dikelola
+  // oleh ConnectionGuard di MaterialApp.builder.
+  ConnectivityService.instance.start();
+
+  runApp(const MyApp());
+
+  // Layanan yang tidak dibutuhkan untuk menampilkan layar pertama
+  // dijalankan SETELAH frame pertama tampil, supaya app terasa langsung
+  // terbuka (dulu semuanya ditunggu dulu sebelum runApp).
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initBackgroundServices());
+  });
+}
+
+/// Inisialisasi layanan non-kritis. Urutannya dipertahankan: alarm
+/// pengingat harus SETELAH NotificationService.init().
+Future<void> _initBackgroundServices() async {
   // Minta izin notifikasi, ambil token FCM, dan simpan ke Supabase.
-  // Butuh internet, jadi dibatasi waktu dan dibungkus try/catch supaya app
-  // tidak menggantung / gagal terbuka saat user sedang offline.
+  // Butuh internet, jadi dibatasi waktu dan dibungkus try/catch supaya
+  // tidak menggantung / gagal saat user sedang offline.
   try {
     await NotificationService.init().timeout(const Duration(seconds: 8));
   } catch (e) {
     debugPrint('NotificationService.init gagal/timeout: $e');
   }
 
-  // Alarm pengingat (suara pawku_song). Harus SETELAH NotificationService.init()
+  // Alarm pengingat (suara pawku_song).
   try {
     await ReminderAlarmService.init();
   } catch (e) {
     debugPrint('ReminderAlarmService.init error: $e');
   }
-
-  // Pantau koneksi ke server; halaman "tidak ada koneksi" dikelola
-  // oleh ConnectionGuard di MaterialApp.builder.
-  ConnectivityService.instance.start();
-
-  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {

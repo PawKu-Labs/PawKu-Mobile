@@ -27,6 +27,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with ReconnectRefresh {
   int _currentIndex = _kTabHome;
 
+  /// Tab yang sudah pernah dibuka. Tab yang belum dibuka tidak dibangun,
+  /// jadi tidak ikut mengambil data saat app baru dibuka (Beranda dapat
+  /// jalur jaringan lebih lega). Setelah dibuka, tab tetap hidup di
+  /// IndexedStack seperti sebelumnya.
+  final Set<int> _visited = {_kTabHome};
+
   final _homeKey = GlobalKey<HomeTabState>();
 
   /// True kalau data berubah dari tab lain (Profil: username diganti).
@@ -56,7 +62,10 @@ class _HomeScreenState extends State<HomeScreen> with ReconnectRefresh {
 
   void _select(int i) {
     if (i == _currentIndex) return;
-    setState(() => _currentIndex = i);
+    setState(() {
+      _currentIndex = i;
+      _visited.add(i);
+    });
     if (i == _kTabHome && _homeStale) {
       _homeStale = false;
       // Tunggu frame ini selesai dulu supaya state Beranda sudah aktif.
@@ -112,7 +121,13 @@ class _HomeScreenState extends State<HomeScreen> with ReconnectRefresh {
         children: [
           Padding(
             padding: EdgeInsets.only(bottom: bottomClearance),
-            child: IndexedStack(index: _currentIndex, children: _tabs),
+            child: IndexedStack(
+              index: _currentIndex,
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  _visited.contains(i) ? _tabs[i] : const SizedBox.shrink(),
+              ],
+            ),
           ),
           Positioned(
             left: 12,

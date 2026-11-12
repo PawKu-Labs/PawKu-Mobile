@@ -15,6 +15,13 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  /// Lama animasi logo.
+  static const Duration _animDuration = Duration(milliseconds: 900);
+
+  /// Waktu tampil sebelum pindah layar: animasi selesai + jeda singkat.
+  /// (Dulu 2000 ms; sekarang lebih cepat tanpa memotong animasi.)
+  static const Duration _splashDuration = Duration(milliseconds: 1200);
+
   late final AnimationController _animController;
   late final Animation<double> _fadeAnim;
   late final Animation<double> _scaleAnim;
@@ -31,10 +38,7 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
 
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
+    _animController = AnimationController(vsync: this, duration: _animDuration);
 
     _fadeAnim = CurvedAnimation(parent: _animController, curve: Curves.easeIn);
 
@@ -46,7 +50,15 @@ class _SplashScreenState extends State<SplashScreen>
 
     // Navigate setelah animasi selesai + sedikit jeda.
     // Pakai Timer (bukan Future.delayed) supaya bisa dibatalkan di dispose.
-    _navTimer = Timer(const Duration(milliseconds: 2000), _navigate);
+    _navTimer = Timer(_splashDuration, _navigate);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Siapkan logo di memori lebih awal supaya animasi tidak tersendat
+    // karena menunggu gambar didecode.
+    precacheImage(const AssetImage('assets/icon/pawku-nobg.png'), context);
   }
 
   void _navigate() {

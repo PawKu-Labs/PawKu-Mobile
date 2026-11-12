@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/paw_loader.dart';
+import 'package:pawku/core/app_network_image.dart';
 import 'package:pawku/features/cat_profile/models/cat_model.dart';
 import 'package:pawku/features/cat_profile/services/cat_service.dart';
 import 'package:pawku/features/cat_profile/cat_list_screen.dart';
@@ -59,7 +60,8 @@ class HomeTabState extends State<HomeTab> {
     _dataFuture = _fetchHomeData();
   }
 
-  /// Dipanggil HomeScreen saat data Mitra berubah dari tab lain.
+  /// Dipanggil HomeScreen saat data Mitra berubah dari tab lain, atau saat
+  /// koneksi pulih setelah offline.
   /// Memaksa katalog dimuat ulang dari server (abaikan cache).
   void refresh() => _loadData(force: true);
 
@@ -328,7 +330,11 @@ class HomeTabState extends State<HomeTab> {
           return const Center(child: PawLoader(size: 28));
         }
         if (snapshot.hasError) {
-          return Center(child: Text('Gagal memuat: ${snapshot.error}'));
+          debugPrint('HOME LOAD ERROR: ${snapshot.error}');
+          return _HomeErrorView(
+            error: snapshot.error!,
+            onRetry: () => _loadData(force: true),
+          );
         }
         final data = snapshot.data!;
         final hasCats = data.cats.isNotEmpty;
@@ -662,6 +668,70 @@ class _HomeData {
   });
 }
 
+/// Tampilan saat Beranda gagal dimuat: pesan ramah (bukan teks error
+/// mentah) + tombol Coba Lagi. Kalau penyebabnya jaringan, pesannya
+/// menyebut koneksi; selain itu pesan umum.
+class _HomeErrorView extends StatelessWidget {
+  final Object error;
+  final VoidCallback onRetry;
+  const _HomeErrorView({required this.error, required this.onRetry});
+
+  static bool _isNetworkError(Object e) {
+    final s = e.toString();
+    return s.contains('SocketException') ||
+        s.contains('ClientException') ||
+        s.contains('Failed host lookup') ||
+        s.contains('TimeoutException') ||
+        s.contains('Connection closed') ||
+        s.contains('Network is unreachable');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final network = _isNetworkError(error);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: const BoxDecoration(
+                color: AppColors.primarySoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                network ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+                size: 32,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              network ? 'Tidak dapat terhubung' : 'Gagal memuat Beranda',
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              network
+                  ? 'Periksa koneksi internet Anda lalu coba lagi.'
+                  : 'Terjadi kendala saat memuat data. Silakan coba lagi.',
+              style: Theme.of(context).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(onPressed: onRetry, child: const Text('Coba Lagi')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Kolom cari di header Beranda: hanya pintu masuk, ketuk membuka
 /// layar Katalog dengan keyboard langsung terbuka.
 class _SearchEntry extends StatelessWidget {
@@ -908,14 +978,13 @@ class _PetshopMiniCard extends StatelessWidget {
                   width: 72,
                   height: 72,
                   child: img != null
-                      ? Image.network(
-                          img,
+                      ? AppNetworkImage(
+                          url: img,
                           fit: BoxFit.cover,
                           // Tampil 72 px; decode kecil supaya hemat memori.
                           cacheWidth: 220,
-                          errorBuilder: (_, __, ___) => _fallback(info),
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null ? child : _fallback(info),
+                          placeholder: _fallback(info),
+                          errorWidget: _fallback(info),
                         )
                       : _fallback(info),
                 ),
@@ -1085,8 +1154,7 @@ class _CatCarouselState extends State<_CatCarousel> {
                             backgroundColor: accent.withValues(alpha: 0.15),
                             // Avatar 64 px: decode kecil, bukan foto penuh.
                             backgroundImage: cat.photoUrl != null
-                                ? ResizeImage(NetworkImage(cat.photoUrl!),
-                                    width: 200)
+                                ? cachedImageProvider(cat.photoUrl!, width: 200)
                                 : null,
                             child: cat.photoUrl == null
                                 ? Icon(Icons.pets_rounded, color: accent)

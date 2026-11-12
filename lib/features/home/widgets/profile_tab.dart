@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/paw_loader.dart';
+import 'package:pawku/core/app_network_image.dart';
+import 'package:pawku/core/error_view.dart';
+import 'package:pawku/core/reconnect_refresh.dart';
 import 'package:pawku/features/cat_profile/cat_list_screen.dart';
 import 'package:pawku/features/booking/booking_history_screen.dart';
 import 'package:pawku/features/booking/petshop_list_screen.dart';
@@ -22,8 +25,13 @@ class ProfileTab extends StatefulWidget {
   State<ProfileTab> createState() => _ProfileTabState();
 }
 
-class _ProfileTabState extends State<ProfileTab> {
+class _ProfileTabState extends State<ProfileTab> with ReconnectRefresh {
   late Future<Map<String, dynamic>?> _profileFuture;
+
+  /// True kalau muat profil terakhir gagal. Dipakai supaya saat koneksi
+  /// pulih, profil hanya dimuat ulang kalau memang sebelumnya gagal
+  /// (tidak berkedip kalau datanya sudah baik-baik saja).
+  bool _loadFailed = false;
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
@@ -36,10 +44,28 @@ class _ProfileTabState extends State<ProfileTab> {
     _profileFuture = _fetchData();
   }
 
+  /// Dipanggil otomatis saat koneksi pulih (offline -> online).
+  @override
+  void onReconnected() {
+    if (_loadFailed) _reload();
+  }
+
+  void _reload() {
+    setState(() => _profileFuture = _fetchData());
+  }
+
   Future<Map<String, dynamic>?> _fetchData() async {
     final userId = supabase.auth.currentUser?.id;
     if (userId == null) return null;
-    return supabase.from('profiles').select().eq('id', userId).maybeSingle();
+    try {
+      final row =
+          await supabase.from('profiles').select().eq('id', userId).maybeSingle();
+      _loadFailed = false;
+      return row;
+    } catch (_) {
+      _loadFailed = true;
+      rethrow;
+    }
   }
 
   String _roleLabel(String? role) {
@@ -173,8 +199,9 @@ class _ProfileTabState extends State<ProfileTab> {
             child: CircleAvatar(
               radius: 42,
               backgroundColor: AppColors.primarySoft,
-              backgroundImage:
-                  avatarUrl != null ? NetworkImage(avatarUrl) : null,
+              backgroundImage: avatarUrl != null
+                  ? cachedImageProvider(avatarUrl, width: 300)
+                  : null,
               child: avatarUrl == null
                   ? const Icon(Icons.person,
                       size: 38, color: AppColors.primary)
@@ -209,6 +236,17 @@ class _ProfileTabState extends State<ProfileTab> {
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: PawLoader(size: 26));
+        }
+        // Gagal memuat (mis. offline): tampilkan pesan + Coba Lagi, jangan
+        // menampilkan profil kosong yang menyesatkan (status langganan
+        // akan tampak "gratis" padahal sebenarnya belum termuat).
+        if (snapshot.hasError) {
+          debugPrint('PROFILE TAB LOAD ERROR: ${snapshot.error}');
+          return ErrorRetryView(
+            error: snapshot.error!,
+            title: 'Gagal memuat profil',
+            onRetry: _reload,
+          );
         }
         final profile = snapshot.data;
         final email = supabase.auth.currentUser?.email ?? '-';
