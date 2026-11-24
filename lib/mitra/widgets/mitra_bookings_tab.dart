@@ -16,7 +16,15 @@ import 'package:pawku/mitra/services/mitra_service.dart';
 /// dengan kartu di tab Layanan.
 class MitraBookingsTab extends StatefulWidget {
   final Petshop petshop;
-  const MitraBookingsTab({super.key, required this.petshop});
+
+  /// true = dibuka oleh ADMIN KLINIK (bisa terima/tolak, teruskan ke dokter,
+  /// layani, selesai). Owner klinik (false) hanya memantau booking klinik.
+  final bool clinicAdmin;
+  const MitraBookingsTab({
+    super.key,
+    required this.petshop,
+    this.clinicAdmin = false,
+  });
 
   @override
   State<MitraBookingsTab> createState() => _MitraBookingsTabState();
@@ -53,6 +61,16 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
   /// id booking -> akun pemilik. Diisi setiap kali daftar booking dimuat.
   Map<String, _Owner> _owners = {};
 
+  /// Dokter terverifikasi di klinik ini (hanya dimuat untuk admin klinik).
+  List<ClinicDoctor> _doctors = [];
+
+  bool get _isClinic =>
+      '${widget.petshop.mitraType}'.toUpperCase() == 'PAW_HEALTH';
+  bool get _clinicAdmin => widget.clinicAdmin;
+
+  /// Owner klinik: hanya memantau, tombol aksi disembunyikan.
+  bool get _viewOnly => _isClinic && !_clinicAdmin;
+
   MitraTypeInfo get _info => mitraTypeInfo(widget.petshop.mitraType);
 
   static const _months = [
@@ -76,8 +94,16 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
   }
 
   Future<List<Booking>> _fetch() async {
-    final bookings = await _service.getIncomingBookings(widget.petshop.id);
+    final bookings =
+        await _service.getIncomingBookingsWithStaff(widget.petshop.id);
     _owners = await _loadOwners(bookings);
+    if (_clinicAdmin) {
+      try {
+        _doctors = await _service.getClinicDoctors(widget.petshop.id);
+      } catch (_) {
+        _doctors = [];
+      }
+    }
     return bookings;
   }
 
@@ -270,8 +296,7 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
       _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Gagal update: $e')));
+        _toast(MitraService.bookingErrorMessage(e));
       }
     }
   }
@@ -315,7 +340,112 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
     if (ok) await _updateStatus(b, 'ditolak');
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Pilih dokter yang menangani booking (admin klinik), lalu konfirmasi.
+  Future<void> _onAssignDoctorTap(Booking b) async {
+    if (_doctors.isEmpty) {
+      _toast(
+          'Belum ada dokter terverifikasi di klinik ini. Hubungi owner klinik.');
+      return;
+    }
+    final info = _info;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Teruskan ke dokter',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final d in _doctors)
+                    ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: info.soft,
+                        child: Icon(Icons.medical_services_rounded,
+                            size: 18, color: info.color),
+                      ),
+                      title: Text(d.name,
+                          style:
+                              const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: (d.specialization == null ||
+                              d.specialization!.trim().isEmpty)
+                          ? null
+                          : Text(d.specialization!),
+                      trailing: b.assignedDoctorId == d.id
+                          ? Icon(Icons.check_circle_rounded, color: info.color)
+                          : null,
+                      onTap: () => Navigator.pop(ctx, d.id),
+                    ),
+                  if (b.hasDoctor)
+                    ListTile(
+                      leading: const Icon(Icons.person_off_rounded,
+                          color: AppColors.danger),
+                      title: const Text(
+                        'Kosongkan dokter',
+                        style: TextStyle(
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w700),
+                      ),
+                      onTap: () => Navigator.pop(ctx, ''),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+
+    final doctor = picked.isEmpty
+        ? null
+        : _doctors.where((d) => d.id == picked).firstOrNull;
+    final ok = await _confirm(
+      icon: Icons.medical_services_rounded,
+      color: info.color,
+      onColor: info.onColor,
+      title: doctor == null ? 'Kosongkan Dokter?' : 'Teruskan ke Dokter?',
+      message: doctor == null
+          ? '${_who(b)}, tidak akan punya dokter yang menangani.'
+          : '${_who(b)}, akan ditangani ${doctor.name}.',
+      confirmLabel: doctor == null ? 'Ya, Kosongkan' : 'Ya, Teruskan',
+    );
+    if (!ok) return;
+    try {
+      await _service.assignDoctor(b.id!, doctor?.id);
+      _toast(doctor == null
+          ? 'Pilihan dokter dikosongkan.'
+          : 'Booking diteruskan ke ${doctor.name}.');
+      _load();
+    } catch (e) {
+      _toast(MitraService.bookingErrorMessage(e,
+          fallback: 'Gagal menugaskan dokter. Coba lagi.'));
+    }
+  }
+
   Future<void> _onAdvanceTap(Booking b) async {
+    // Klinik: dokter wajib dipilih sebelum layani / selesai.
+    if (_isClinic && !b.hasDoctor) {
+      _toast('Pilih dokter terlebih dahulu sebelum booking dilayani.');
+      return;
+    }
     if (b.status == 'dikonfirmasi') {
       final ok = await _confirm(
         icon: b.isStay ? Icons.login_rounded : Icons.content_cut_rounded,
@@ -377,6 +507,10 @@ class _MitraBookingsTabState extends State<MitraBookingsTab> {
       onTerima: () => _onTerimaTap(b),
       onAdvance: () => _onAdvanceTap(b),
       onCancel: () => _cancel(b),
+      isClinic: _isClinic,
+      clinicAdmin: _clinicAdmin,
+      viewOnly: _viewOnly,
+      onAssignDoctor: _clinicAdmin ? () => _onAssignDoctorTap(b) : null,
     );
   }
 
@@ -586,6 +720,13 @@ class _BookingCard extends StatelessWidget {
   final VoidCallback onAdvance;
   final VoidCallback onCancel;
 
+  /// Mode klinik: tampilkan dokter; [clinicAdmin] boleh meneruskan ke dokter,
+  /// [viewOnly] (owner klinik) hanya memantau.
+  final bool isClinic;
+  final bool clinicAdmin;
+  final bool viewOnly;
+  final VoidCallback? onAssignDoctor;
+
   const _BookingCard({
     required this.booking,
     required this.info,
@@ -597,7 +738,88 @@ class _BookingCard extends StatelessWidget {
     required this.onTerima,
     required this.onAdvance,
     required this.onCancel,
+    this.isClinic = false,
+    this.clinicAdmin = false,
+    this.viewOnly = false,
+    this.onAssignDoctor,
   });
+
+  bool get _isActive =>
+      booking.status == 'menunggu' ||
+      booking.status == 'dikonfirmasi' ||
+      booking.status == 'dilayani';
+
+  /// "Rp 200.000" (hotel: "Rp 100.000 · 2 malam"). Admin klinik tidak melihat
+  /// harga, sama seperti di web.
+  String? _priceLabel() {
+    if (clinicAdmin) return null;
+    final total = booking.estimatedTotal;
+    if (total == null) return null;
+    final n = booking.nights ?? 1;
+    return booking.isStay && n > 1
+        ? '${formatRupiah(total)} · $n malam'
+        : formatRupiah(total);
+  }
+
+  /// "16 Nov 14:30" (WIB) untuk waktu booking diterima.
+  String? _confirmedAtLabel() {
+    final t = booking.confirmedAt;
+    if (t == null) return null;
+    final w = t.toUtc().add(const Duration(hours: 7));
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${w.day} ${months[w.month - 1]} ${two(w.hour)}:${two(w.minute)}';
+  }
+
+  /// Dokter yang melayani (klinik) dan admin yang menerima booking.
+  List<Widget> _staffRows(BuildContext context) {
+    final b = booking;
+    final rows = <Widget>[];
+    Widget gap() => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 10),
+          child: Divider(height: 1, color: AppColors.divider),
+        );
+
+    if (isClinic) {
+      rows
+        ..add(gap())
+        ..add(_personRow(
+          context: context,
+          label: 'Dokter yang melayani',
+          value: b.doctorName ?? 'Belum dipilih',
+          placeholder: b.doctorName == null,
+          avatar: CircleAvatar(
+            radius: 19,
+            backgroundColor: info.soft,
+            child: Icon(Icons.medical_services_rounded,
+                size: 17, color: info.color),
+          ),
+        ));
+    }
+
+    const accepted = ['dikonfirmasi', 'dilayani', 'selesai'];
+    if (accepted.contains(b.status)) {
+      final by = b.confirmedByName;
+      final at = _confirmedAtLabel();
+      rows
+        ..add(gap())
+        ..add(_personRow(
+          context: context,
+          label: 'Diterima oleh',
+          value: by == null ? '-' : (at == null ? by : '$by · $at'),
+          placeholder: by == null,
+          avatar: CircleAvatar(
+            radius: 19,
+            backgroundColor: info.soft,
+            child: Icon(Icons.how_to_reg_rounded, size: 17, color: info.deep),
+          ),
+        ));
+    }
+    return rows;
+  }
 
   ButtonStyle _filled(Color c, {Color fg = Colors.white}) =>
       ElevatedButton.styleFrom(
@@ -783,6 +1005,7 @@ class _BookingCard extends StatelessWidget {
                   // kartu supaya teks panjang tidak meluber.
                   if (dateLabel != null ||
                       timeLabel != null ||
+                      _priceLabel() != null ||
                       (b.isStay && (b.stayLabel ?? '').isNotEmpty)) ...[
                     const SizedBox(height: 10),
                     Wrap(
@@ -795,6 +1018,8 @@ class _BookingCard extends StatelessWidget {
                           _infoChip(Icons.schedule_rounded, timeLabel!),
                         if (b.isStay && (b.stayLabel ?? '').isNotEmpty)
                           _infoChip(Icons.date_range_rounded, b.stayLabel!),
+                        if (_priceLabel() != null)
+                          _infoChip(Icons.payments_rounded, _priceLabel()!),
                       ],
                     ),
                   ],
@@ -847,6 +1072,7 @@ class _BookingCard extends StatelessWidget {
                                 : null,
                           ),
                         ),
+                        ..._staffRows(context),
                       ],
                     ),
                   ),
@@ -895,8 +1121,56 @@ class _BookingCard extends StatelessWidget {
                     ),
                   ],
 
+                  // Admin klinik: teruskan booking ke dokter
+                  if (clinicAdmin && _isActive) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: _outlined(info.deep),
+                        onPressed: onAssignDoctor,
+                        icon: const Icon(Icons.medical_services_rounded,
+                            size: 18),
+                        label: Text(
+                          b.hasDoctor ? 'Ganti dokter' : 'Teruskan ke dokter',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                    if (!b.hasDoctor && b.status != 'menunggu')
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Pilih dokter dulu sebelum mulai layani.',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.statusPending),
+                        ),
+                      ),
+                  ],
+
                   // Aksi
-                  if (b.status == 'menunggu') ...[
+                  if (viewOnly) ...[
+                    if (_isActive) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: info.soft,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          'Booking klinik diproses oleh admin klinik. Kamu memantau di sini.',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: info.deep),
+                        ),
+                      ),
+                    ],
+                  ] else if (b.status == 'menunggu') ...[
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -938,7 +1212,8 @@ class _BookingCard extends StatelessWidget {
                                   ? info.onColor
                                   : Colors.white,
                             ),
-                            onPressed: onAdvance,
+                            onPressed:
+                                (isClinic && !b.hasDoctor) ? null : onAdvance,
                             icon: Icon(
                               b.status == 'dikonfirmasi'
                                   ? (b.isStay

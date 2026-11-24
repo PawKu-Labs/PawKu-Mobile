@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:pawku/core/image_picking.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
@@ -297,8 +297,8 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
   // Foto
   // ---------------------------------------------------------------
   Future<void> _pickLogo() async {
-    final picked = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, imageQuality: 70);
+    // Diperkecil & dikompres otomatis (lihat image_picking.dart).
+    final picked = await pickOptimizedImage(maxSide: kAvatarMaxSide);
     if (picked != null) setState(() => _logoImage = File(picked.path));
   }
 
@@ -307,7 +307,7 @@ class _CreateMitraWizardScreenState extends State<CreateMitraWizardScreen> {
       _showError('Maksimal $kMaxGalleryPhotos foto');
       return;
     }
-    final picked = await ImagePicker().pickMultiImage(imageQuality: 70);
+    final picked = await pickOptimizedImages();
     if (picked.isEmpty) return;
     var overflow = false;
     setState(() {

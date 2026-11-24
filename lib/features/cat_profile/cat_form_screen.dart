@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:pawku/core/image_picking.dart';
 import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/paw_loader.dart';
@@ -159,11 +159,8 @@ class _CatFormScreenState extends State<CatFormScreen> {
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 70,
-    );
+    // Diperkecil & dikompres otomatis (lihat image_picking.dart).
+    final picked = await pickOptimizedImage();
     if (picked != null) {
       setState(() => _pickedImage = File(picked.path));
     }

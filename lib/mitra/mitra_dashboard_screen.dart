@@ -13,6 +13,52 @@ const double _kNavBarHeight = 62;
 const double _kNavGapAboveSystemInset = 16;
 const double _kContentClearance = 14;
 
+/// Satu item navigasi bawah.
+typedef _NavSpec = ({IconData icon, IconData selectedIcon, String label});
+
+/// Navigasi OWNER mitra: Beranda, Booking, Layanan, Profil.
+const List<_NavSpec> _ownerNav = [
+  (
+    icon: Icons.dashboard_outlined,
+    selectedIcon: Icons.dashboard_rounded,
+    label: 'Beranda',
+  ),
+  (
+    icon: Icons.inbox_outlined,
+    selectedIcon: Icons.inbox_rounded,
+    label: 'Booking',
+  ),
+  (
+    icon: Icons.content_cut_outlined,
+    selectedIcon: Icons.content_cut_rounded,
+    label: 'Layanan',
+  ),
+  (
+    icon: Icons.person_outline_rounded,
+    selectedIcon: Icons.person_rounded,
+    label: 'Profil',
+  ),
+];
+
+/// Navigasi ADMIN KLINIK: tanpa tab Layanan (layanan dikelola owner).
+const List<_NavSpec> _clinicAdminNav = [
+  (
+    icon: Icons.dashboard_outlined,
+    selectedIcon: Icons.dashboard_rounded,
+    label: 'Beranda',
+  ),
+  (
+    icon: Icons.inbox_outlined,
+    selectedIcon: Icons.inbox_rounded,
+    label: 'Booking',
+  ),
+  (
+    icon: Icons.person_outline_rounded,
+    selectedIcon: Icons.person_rounded,
+    label: 'Profil',
+  ),
+];
+
 /// Shell dashboard mitra. Satu shell untuk semua jenis mitra
 /// (PAW_SHOP / PAW_HEALTH / PAW_HOTEL / PAW_GROOMING); isi tab menyesuaikan
 /// mitra yang sedang dikelola.
@@ -23,13 +69,19 @@ const double _kContentClearance = 14;
 /// [onSwitchMitra] opsional. Kalau diisi, muncul bar tipis di atas dengan
 /// nama mitra dan tombol "Ganti" -- dipakai nanti saat 1 akun punya banyak
 /// mitra. Kalau null, tampilan sama seperti sebelumnya (tanpa bar).
+///
+/// [clinicAdmin] true = dibuka oleh ADMIN KLINIK (staf klinik, bukan pemilik):
+/// hanya tab Beranda, Booking, dan Profil; tanpa gerbang premium (premium
+/// adalah langganan owner); tanpa pendapatan dan rating.
 class MitraDashboardScreen extends StatefulWidget {
   final Petshop petshop;
   final VoidCallback? onSwitchMitra;
+  final bool clinicAdmin;
   const MitraDashboardScreen({
     super.key,
     required this.petshop,
     this.onSwitchMitra,
+    this.clinicAdmin = false,
   });
 
   @override
@@ -54,6 +106,22 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
   }
 
   void _buildTabs() {
+    if (widget.clinicAdmin) {
+      _tabs = [
+        ClinicAdminHomeTab(
+          petshop: _petshop,
+          onOpenBookings: () => _select(1),
+        ),
+        MitraBookingsTab(petshop: _petshop, clinicAdmin: true),
+        MitraProfileTab(
+          petshop: _petshop,
+          onPetshopUpdated: _refreshPetshop,
+          clinicAdmin: true,
+        ),
+      ];
+      return;
+    }
+
     _tabs = [
       MitraHomeTab(
         petshop: _petshop,
@@ -80,9 +148,11 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
 
   /// Dipanggil MitraProfileTab setelah balik dari Edit Profil atau
   /// Jam Operasional dengan hasil sukses (true).
+  /// Memakai id Mitra yang sedang dibuka (bukan "Mitra terbaru milik akun"),
+  /// supaya benar untuk owner dengan banyak Mitra maupun untuk admin klinik.
   Future<void> _refreshPetshop() async {
     try {
-      final updated = await _service.getMyPetshop();
+      final updated = await _service.getMitraById(_petshop.id);
       if (updated != null && mounted) {
         setState(() {
           _petshop = updated;
@@ -135,6 +205,7 @@ class _MitraDashboardScreenState extends State<MitraDashboardScreen> {
             right: 20,
             bottom: bottomSafeInset + _kNavGapAboveSystemInset,
             child: _MitraFloatingNav(
+              items: widget.clinicAdmin ? _clinicAdminNav : _ownerNav,
               currentIndex: _currentIndex,
               onSelect: _select,
             ),
@@ -193,32 +264,14 @@ class _MitraContextBar extends StatelessWidget {
 }
 
 class _MitraFloatingNav extends StatelessWidget {
+  final List<_NavSpec> items;
   final int currentIndex;
   final ValueChanged<int> onSelect;
-  const _MitraFloatingNav({required this.currentIndex, required this.onSelect});
-
-  static const _items = [
-    (
-      icon: Icons.dashboard_outlined,
-      selectedIcon: Icons.dashboard_rounded,
-      label: 'Beranda',
-    ),
-    (
-      icon: Icons.inbox_outlined,
-      selectedIcon: Icons.inbox_rounded,
-      label: 'Booking',
-    ),
-    (
-      icon: Icons.content_cut_outlined,
-      selectedIcon: Icons.content_cut_rounded,
-      label: 'Layanan',
-    ),
-    (
-      icon: Icons.person_outline_rounded,
-      selectedIcon: Icons.person_rounded,
-      label: 'Profil',
-    ),
-  ];
+  const _MitraFloatingNav({
+    required this.items,
+    required this.currentIndex,
+    required this.onSelect,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -238,8 +291,8 @@ class _MitraFloatingNav extends StatelessWidget {
         ],
       ),
       child: Row(
-        children: List.generate(_items.length, (i) {
-          final item = _items[i];
+        children: List.generate(items.length, (i) {
+          final item = items[i];
           return Expanded(
             // Item terpilih melebar sedikit dan menampilkan label di
             // samping ikon; item lain cuma ikon.

@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:pawku/core/image_picking.dart';
 import 'package:pawku/core/theme.dart';
 import 'package:pawku/core/photo_access.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
@@ -82,7 +82,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
     }
     // Izin akses foto: ditanya sekali saja (lihat PhotoAccess).
     if (!await PhotoAccess.ensure(context)) return;
-    final picked = await ImagePicker().pickMultiImage(imageQuality: 70);
+    final picked = await pickOptimizedImages();
     if (picked.isEmpty) return;
     var overflow = false;
     setState(() {
@@ -100,8 +100,7 @@ class _ManageMitraPhotosScreenState extends State<ManageMitraPhotosScreen> {
   Future<void> _pickLogo() async {
     // Izin akses foto: ditanya sekali saja (lihat PhotoAccess).
     if (!await PhotoAccess.ensure(context)) return;
-    final picked = await ImagePicker()
-        .pickImage(source: ImageSource.gallery, imageQuality: 70);
+    final picked = await pickOptimizedImage(maxSide: kAvatarMaxSide);
     if (picked != null) {
       setState(() => _logoFile = File(picked.path));
     }

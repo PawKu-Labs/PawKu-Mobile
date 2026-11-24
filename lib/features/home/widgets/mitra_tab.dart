@@ -125,8 +125,6 @@ class _MitraTabState extends State<MitraTab> {
                 const SizedBox(height: 22),
                 const _HowItWorks(),
               ] else ...[
-                _StatusSummary(mitras: mitras),
-                const SizedBox(height: 16),
                 for (final m in mitras)
                   _MitraCard(mitra: m, onTap: () => _open(m)),
                 const SizedBox(height: 8),
@@ -343,56 +341,6 @@ class _PendingHostState extends State<_PendingHost> {
   }
 }
 
-class _StatusSummary extends StatelessWidget {
-  final List<Petshop> mitras;
-  const _StatusSummary({required this.mitras});
-
-  @override
-  Widget build(BuildContext context) {
-    final aktif = mitras.where((m) => m.status == 'approved').length;
-    final menunggu = mitras.where((m) => m.status == 'pending').length;
-    final ditolak = mitras.where((m) => m.status == 'rejected').length;
-
-    Widget chip(String text, int n, Color color, IconData icon) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(height: 4),
-                Text('$n',
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: color)),
-                const SizedBox(height: 2),
-                Text(text,
-                    style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: color)),
-              ],
-            ),
-          ),
-        );
-
-    return Row(
-      children: [
-        chip('Aktif', aktif, AppColors.success, Icons.check_circle_rounded),
-        const SizedBox(width: 10),
-        chip('Menunggu', menunggu, AppColors.warning,
-            Icons.hourglass_top_rounded),
-        const SizedBox(width: 10),
-        chip('Ditolak', ditolak, AppColors.danger, Icons.cancel_rounded),
-      ],
-    );
-  }
-}
-
 class _MitraCard extends StatelessWidget {
   final Petshop mitra;
   final VoidCallback onTap;
@@ -403,10 +351,12 @@ class _MitraCard extends StatelessWidget {
     final info = mitraTypeInfo(mitra.mitraType);
     final img = mitra.displayImageUrl;
 
-    final (statusText, statusColor) = switch (mitra.status) {
-      'approved' => ('Aktif', AppColors.success),
-      'rejected' => ('Ditolak', AppColors.danger),
-      _ => ('Menunggu', AppColors.warning),
+    // Usaha yang sudah disetujui tidak diberi label. Label hanya untuk yang
+    // belum disetujui, supaya pemilik tahu kenapa dashboard-nya belum terbuka.
+    final ({String text, Color color})? status = switch (mitra.status) {
+      'approved' => null,
+      'rejected' => (text: 'Ditolak', color: AppColors.danger),
+      _ => (text: 'Menunggu', color: AppColors.warning),
     };
     final hint = switch (mitra.status) {
       'approved' => 'Ketuk untuk membuka dashboard',
@@ -477,23 +427,25 @@ class _MitraCard extends StatelessWidget {
                                   fontWeight: FontWeight.w800, fontSize: 15),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 9, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              statusText,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: statusColor,
+                          if (status != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: status.color.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                status.text,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: status.color,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 5),

@@ -15,10 +15,15 @@ class MitraProfileTab extends StatelessWidget {
   /// dengan hasil true -- minta MitraDashboardScreen narik ulang data toko
   /// biar semua tab langsung lihat versi terbaru.
   final VoidCallback onPetshopUpdated;
+
+  /// true = dibuka ADMIN KLINIK: foto, profil, dan jam operasional hanya
+  /// dikelola owner, jadi menu edit disembunyikan.
+  final bool clinicAdmin;
   const MitraProfileTab({
     super.key,
     required this.petshop,
     required this.onPetshopUpdated,
+    this.clinicAdmin = false,
   });
 
   Future<void> _handleLogout(BuildContext context) async {
@@ -247,6 +252,7 @@ class MitraProfileTab extends StatelessWidget {
             ],
           ),
         ),
+        if (!clinicAdmin) ...[
         const SizedBox(height: 16),
         _PhotoSection(
           urls: petshop.galleryPhotoUrls,
@@ -293,6 +299,38 @@ class MitraProfileTab extends StatelessWidget {
           },
         ),
         const SizedBox(height: 12),
+        ],
+        if (clinicAdmin) ...[
+          const SizedBox(height: 16),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: info.soft,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.badge_rounded, size: 20, color: info.deep),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Kamu masuk sebagai Admin Klinik. Profil, foto, jam operasional, '
+                    'dan layanan klinik dikelola oleh owner.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                      color: info.deep,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         _ProfileTile(
           icon: Icons.logout_rounded,
           iconColor: AppColors.danger,

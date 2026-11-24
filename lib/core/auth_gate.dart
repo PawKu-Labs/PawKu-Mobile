@@ -5,9 +5,12 @@ import 'package:pawku/core/supabase_client.dart';
 import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/auth/login_screen.dart';
 import 'package:pawku/features/auth/pet_setup_screen.dart';
+import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/consent/consent_gate.dart';
 import 'package:pawku/features/home/home_screen.dart';
 import 'package:pawku/admin/admin_dashboard_screen.dart';
+import 'package:pawku/mitra/mitra_dashboard_screen.dart';
+import 'package:pawku/mitra/services/mitra_service.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -94,6 +97,26 @@ class _UserRouterState extends State<_UserRouter> {
     _profileFuture = _fetchUserProfile();
   }
 
+  /// Admin klinik = terdaftar aktif sebagai admin_klinik di klinik (PAW_HEALTH)
+  /// yang sudah disetujui DAN tidak punya Mitra sendiri. Aturannya sama dengan
+  /// di web, jadi pemilik yang juga staf tetap masuk sebagai pemilik.
+  ///
+  /// Gagal mengecek (misalnya sinyal putus) tidak boleh menahan login: hasilnya
+  /// kosong, jadi user masuk ke Beranda biasa.
+  Future<List<Petshop>> _findClinicAdminships() async {
+    try {
+      final service = MitraService();
+      final clinics = await service.getMyClinicAdminships();
+      if (clinics.isEmpty) return const <Petshop>[];
+
+      final owned = await service.getMyMitras();
+      return owned.isEmpty ? clinics : const <Petshop>[];
+    } catch (e) {
+      debugPrint('CLINIC CHECK ERROR: $e');
+      return const <Petshop>[];
+    }
+  }
+
   Future<_UserProfile?> _fetchUserProfile() async {
     debugPrint('========== FETCH PROFILE ==========');
     debugPrint('USER ID: ${widget.user.id}');
@@ -136,12 +159,23 @@ class _UserRouterState extends State<_UserRouter> {
         return null;
       }
 
+      final role = row['role'] as String?;
+      final onboardingCompleted = row['onboarding_completed'] as bool? ?? false;
+
+      // Hanya akun biasa yang perlu dicek keanggotaan klinik; admin PawKu
+      // dan akun yang belum onboarding tidak perlu query tambahan.
+      final clinics =
+          (onboardingCompleted && (role == null || role == 'pemilik_kucing'))
+              ? await _findClinicAdminships()
+              : const <Petshop>[];
+
       return _UserProfile(
         id: row['id'] as String,
         fullName: row['full_name'] as String?,
-        role: row['role'] as String?,
+        role: role,
         isActive: row['is_active'] as bool? ?? true,
-        onboardingCompleted: row['onboarding_completed'] as bool? ?? false,
+        onboardingCompleted: onboardingCompleted,
+        clinics: clinics,
       );
     } catch (e) {
       debugPrint('PROFILE ERROR: $e');
@@ -208,7 +242,7 @@ class _UserRouterState extends State<_UserRouter> {
         // Tujuan setelah login: setup kucing (user baru) atau Beranda/Admin.
         final Widget destination = !profile.onboardingCompleted
             ? PetSetupScreen(ownerName: profile.fullName ?? 'Pengguna PawKu')
-            : _routeByRole(profile.role);
+            : _routeByRole(profile);
 
         // Semua user (email, Google, sesi lama) wajib sudah menyetujui
         // Syarat & Ketentuan + Kebijakan Privasi versi terbaru SEBELUM
@@ -219,8 +253,8 @@ class _UserRouterState extends State<_UserRouter> {
     );
   }
 
-  Widget _routeByRole(String? role) {
-    switch (role) {
+  Widget _routeByRole(_UserProfile profile) {
+    switch (profile.role) {
       case 'admin':
         return const AdminDashboardScreen(role: 'admin');
 
@@ -229,6 +263,11 @@ class _UserRouterState extends State<_UserRouter> {
 
       case 'pemilik_kucing':
       default:
+        // Admin klinik langsung masuk ke dashboard kliniknya, bukan Beranda
+        // pemilik kucing.
+        if (profile.clinics.isNotEmpty) {
+          return _ClinicAdminEntry(clinics: profile.clinics);
+        }
         return const HomeScreen();
     }
   }
@@ -241,13 +280,79 @@ class _UserProfile {
   final bool isActive;
   final bool onboardingCompleted;
 
+  /// Klinik tempat user ini admin klinik (kosong bila bukan admin klinik).
+  final List<Petshop> clinics;
+
   const _UserProfile({
     required this.id,
     required this.fullName,
     required this.role,
     required this.isActive,
     required this.onboardingCompleted,
+    this.clinics = const <Petshop>[],
   });
+}
+
+/// Pintu masuk ADMIN KLINIK. Satu akun biasanya hanya admin di satu klinik;
+/// kalau lebih dari satu, tombol "Ganti" di atas dashboard membuka pilihan klinik.
+class _ClinicAdminEntry extends StatefulWidget {
+  final List<Petshop> clinics;
+  const _ClinicAdminEntry({required this.clinics});
+
+  @override
+  State<_ClinicAdminEntry> createState() => _ClinicAdminEntryState();
+}
+
+class _ClinicAdminEntryState extends State<_ClinicAdminEntry> {
+  int _index = 0;
+
+  Future<void> _pickClinic() async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                'Pilih klinik',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            for (int i = 0; i < widget.clinics.length; i++)
+              ListTile(
+                leading: const Icon(Icons.medical_services_rounded),
+                title: Text(
+                  widget.clinics[i].name,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                trailing: i == _index
+                    ? const Icon(Icons.check_circle_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, i),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && picked != _index && mounted) {
+      setState(() => _index = picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clinic = widget.clinics[_index];
+    return MitraDashboardScreen(
+      key: ValueKey(clinic.id),
+      petshop: clinic,
+      clinicAdmin: true,
+      onSwitchMitra: widget.clinics.length > 1 ? _pickClinic : null,
+    );
+  }
 }
 
 /// Layar tunggu pengganti CircularProgressIndicator:

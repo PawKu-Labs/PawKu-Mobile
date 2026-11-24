@@ -401,6 +401,15 @@ class Booking {
   final DateTime? checkInAt;
   final DateTime? checkOutAt;
 
+  /// Dokter yang menangani dan admin yang menerima (klinik).
+  /// [assignedDoctorId] dan [confirmedAt] ikut dari select biasa; nama keduanya
+  /// diisi lewat RPC get_mitra_booking_staff (profil orang lain tidak bisa
+  /// dibaca langsung karena RLS).
+  final String? assignedDoctorId;
+  final String? doctorName;
+  final String? confirmedByName;
+  final DateTime? confirmedAt;
+
   Booking({
     this.id,
     required this.slotId,
@@ -421,6 +430,10 @@ class Booking {
     this.hasReview = false,
     this.checkInAt,
     this.checkOutAt,
+    this.assignedDoctorId,
+    this.doctorName,
+    this.confirmedByName,
+    this.confirmedAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -479,8 +492,52 @@ class Booking {
       checkOutAt: json['check_out_at'] != null
           ? DateTime.tryParse(json['check_out_at'] as String)
           : null,
+      assignedDoctorId: json['assigned_doctor_id'] as String?,
+      confirmedAt: json['confirmed_at'] != null
+          ? DateTime.tryParse(json['confirmed_at'] as String)
+          : null,
     );
   }
+
+  /// Salinan booking dengan data dokter / penerima diperbarui.
+  /// [clearDoctor] true mengosongkan dokter (nilai null biasa berarti "tidak diubah").
+  Booking copyWithStaff({
+    String? assignedDoctorId,
+    String? doctorName,
+    String? confirmedByName,
+    DateTime? confirmedAt,
+    bool clearDoctor = false,
+  }) {
+    return Booking(
+      id: id,
+      slotId: slotId,
+      catId: catId,
+      ownerId: ownerId,
+      queueNumber: queueNumber,
+      status: status,
+      notes: notes,
+      createdAt: createdAt,
+      catName: catName,
+      catPhotoUrl: catPhotoUrl,
+      serviceName: serviceName,
+      servicePrice: servicePrice,
+      petshopName: petshopName,
+      slotDate: slotDate,
+      slotTime: slotTime,
+      slotEndTime: slotEndTime,
+      hasReview: hasReview,
+      checkInAt: checkInAt,
+      checkOutAt: checkOutAt,
+      assignedDoctorId:
+          clearDoctor ? null : (assignedDoctorId ?? this.assignedDoctorId),
+      doctorName: clearDoctor ? null : (doctorName ?? this.doctorName),
+      confirmedByName: confirmedByName ?? this.confirmedByName,
+      confirmedAt: confirmedAt ?? this.confirmedAt,
+    );
+  }
+
+  /// Sudah ada dokter yang menangani (klinik).
+  bool get hasDoctor => assignedDoctorId != null && assignedDoctorId!.isNotEmpty;
 
   /// "13:30 – 17:30" (atau cuma "13:30" kalau jam selesai tidak ada).
   String? get slotRangeLabel {

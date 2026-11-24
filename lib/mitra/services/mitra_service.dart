@@ -25,6 +25,39 @@ class MitraService {
         .toList();
   }
 
+  /// Satu Mitra berdasarkan id. RLS menentukan siapa yang boleh membacanya.
+  /// Dipakai untuk menyegarkan dashboard tanpa bergantung pada "Mitra terbaru
+  /// milik akun" (admin klinik bukan pemilik, dan pemilik bisa punya banyak Mitra).
+  Future<Petshop?> getMitraById(String id) async {
+    final res =
+        await supabase.from('mitras').select().eq('id', id).maybeSingle();
+    return res == null ? null : Petshop.fromJson(res);
+  }
+
+  /// Klinik (PAW_HEALTH, sudah disetujui) tempat akun ini terdaftar sebagai
+  /// ADMIN KLINIK yang aktif. Kosong bila bukan admin klinik. Baris milik
+  /// sendiri boleh dibaca lewat RLS mitra_members.
+  Future<List<Petshop>> getMyClinicAdminships() async {
+    final uid = await _uid;
+    if (uid == null) return [];
+    final res = await supabase
+        .from('mitra_members')
+        .select('mitras(*)')
+        .eq('user_id', uid)
+        .eq('member_role', 'admin_klinik')
+        .eq('is_active', true);
+    final clinics = <Petshop>[];
+    for (final row in res as List) {
+      final m = (row as Map<String, dynamic>)['mitras'];
+      if (m is! Map<String, dynamic>) continue;
+      final type = (m['mitra_type'] as String?)?.toUpperCase();
+      if (m['status'] == 'approved' && type == 'PAW_HEALTH') {
+        clinics.add(Petshop.fromJson(m));
+      }
+    }
+    return clinics;
+  }
+
   /// Dipertahankan untuk kode lama: Mitra terbaru milik akun ini.
   Future<Petshop?> getMyPetshop() async {
     final list = await getMyMitras();
@@ -496,7 +529,222 @@ class MitraService {
 
   /// Alur status: menunggu -> dilayani -> selesai (atau dibatalkan)
   Future<void> updateBookingStatus(String bookingId, String status) async {
-    await supabase.from('bookings').update({'status': status}).eq('id', bookingId);
+    final rows = await supabase
+        .from('bookings')
+        .update({'status': status})
+        .eq('id', bookingId)
+        .select('id');
+    // Update yang ditolak RLS tidak error, hanya 0 baris berubah.
+    if ((rows as List).isEmpty) {
+      throw Exception('Tidak diizinkan mengubah booking ini');
+    }
+  }
+
+  // ---------- KLINIK: DOKTER, PENERIMA, PENDAPATAN ----------
+
+  /// Pesan dari trigger database yang aman ditampilkan apa adanya.
+  static const _knownBookingErrors = [
+    'Pilih dokter terlebih dahulu sebelum booking dilayani',
+    'Dokter tidak terdaftar atau belum terverifikasi di klinik ini',
+    'Dokter hanya bisa ditugaskan pada booking yang masih berjalan',
+    'Hanya admin klinik yang boleh menugaskan dokter',
+    'Perubahan status tidak diizinkan',
+    'Data booking ini tidak boleh diubah',
+    'Tidak diizinkan mengubah booking ini',
+  ];
+
+  /// Ubah error update booking menjadi kalimat yang ramah untuk pengguna.
+  static String bookingErrorMessage(Object e,
+      {String fallback = 'Gagal memperbarui booking. Coba lagi.'}) {
+    final text = e is PostgrestException ? e.message : e.toString();
+    for (final m in _knownBookingErrors) {
+      if (text.contains(m)) return m;
+    }
+    return fallback;
+  }
+
+  /// Dokter yang melayani + admin yang menerima, per booking. Lewat RPC karena
+  /// profil orang lain tidak bisa dibaca langsung (RLS). Kunci = id booking.
+  Future<Map<String, BookingStaff>> getBookingStaff(String mitraId) async {
+    final res = await supabase
+        .rpc('get_mitra_booking_staff', params: {'p_mitra_id': mitraId});
+    final out = <String, BookingStaff>{};
+    for (final e in res as List) {
+      final m = e as Map<String, dynamic>;
+      final id = m['booking_id'] as String?;
+      if (id == null) continue;
+      out[id] = BookingStaff(
+        doctorId: m['doctor_id'] as String?,
+        doctorName: m['doctor_name'] as String?,
+        confirmedByName: m['confirmed_by_name'] as String?,
+        confirmedAt: m['confirmed_at'] != null
+            ? DateTime.tryParse(m['confirmed_at'] as String)
+            : null,
+      );
+    }
+    return out;
+  }
+
+  /// Booking masuk + data dokter dan penerima. Gagal memuat data staf tidak
+  /// boleh merusak daftar booking, jadi dibungkus try/catch.
+  Future<List<Booking>> getIncomingBookingsWithStaff(String mitraId) async {
+    final bookings = await getIncomingBookings(mitraId);
+    try {
+      final staff = await getBookingStaff(mitraId);
+      if (staff.isEmpty) return bookings;
+      return bookings.map((b) {
+        final s = staff[b.id];
+        if (s == null) return b;
+        return b.copyWithStaff(
+          assignedDoctorId: s.doctorId,
+          doctorName: s.doctorName,
+          confirmedByName: s.confirmedByName,
+          confirmedAt: s.confirmedAt,
+        );
+      }).toList();
+    } catch (_) {
+      return bookings;
+    }
+  }
+
+  /// Dokter terverifikasi dan aktif di klinik ini (untuk "Teruskan ke dokter").
+  Future<List<ClinicDoctor>> getClinicDoctors(String mitraId) async {
+    final res = await supabase
+        .rpc('get_mitra_doctors', params: {'p_mitra_id': mitraId});
+    return (res as List).map((e) {
+      final m = e as Map<String, dynamic>;
+      return ClinicDoctor(
+        id: m['user_id'] as String,
+        name: (m['full_name'] as String?) ?? 'Dokter',
+        specialization: m['specialization'] as String?,
+      );
+    }).toList();
+  }
+
+  /// Teruskan booking ke dokter (null = kosongkan). Database memvalidasi bahwa
+  /// dokter terdaftar, terverifikasi, dan booking masih berjalan.
+  Future<void> assignDoctor(String bookingId, String? doctorId) async {
+    final rows = await supabase
+        .from('bookings')
+        .update({'assigned_doctor_id': doctorId})
+        .eq('id', bookingId)
+        .select('id');
+    if ((rows as List).isEmpty) {
+      throw Exception('Hanya admin klinik yang boleh menugaskan dokter');
+    }
+  }
+
+  /// Periode filter pendapatan: kunci (dikirim ke database) -> label tombol.
+  static const revenuePeriods = <String, String>{
+    'hari_ini': 'Hari ini',
+    '7_hari': '7 hari',
+    '1_bulan': '1 bulan',
+    '3_bulan': '3 bulan',
+    '6_bulan': '6 bulan',
+    '1_tahun': '1 tahun',
+  };
+
+  /// Total pendapatan booking SELESAI pada periode, dihitung di database
+  /// (harga saat booking dibuat, hotel per malam). Hanya owner mitra; selain itu 0.
+  Future<MitraRevenue> getRevenue(String mitraId, String period) async {
+    final res = await supabase.rpc('get_mitra_revenue',
+        params: {'p_mitra_id': mitraId, 'p_period': period});
+    final rows = res as List;
+    if (rows.isEmpty) return const MitraRevenue(total: 0, count: 0);
+    final m = rows.first as Map<String, dynamic>;
+    return MitraRevenue(
+      total: (m['total'] as num?)?.toDouble() ?? 0,
+      count: (m['booking_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Ringkasan untuk ADMIN KLINIK, definisinya sama dengan dashboard web:
+  /// angka "booking masuk" memakai tanggal booking dibuat (WIB), tidak menghitung
+  /// kedaluwarsa; kartu status memakai 30 hari terakhir. Tanpa pendapatan/rating.
+  Future<ClinicReport> getClinicReport(String mitraId) async {
+    final bookings = await getIncomingBookingsWithStaff(mitraId);
+    final now = ServiceSlot.nowWib;
+    final today = DateTime.utc(now.year, now.month, now.day);
+    final d7 = today.subtract(const Duration(days: 6));
+    final d30 = today.subtract(const Duration(days: 29));
+
+    DateTime? createdDay(Booking b) {
+      final c = b.createdAt;
+      if (c == null) return null;
+      final w = c.toUtc().add(const Duration(hours: 7));
+      return DateTime.utc(w.year, w.month, w.day);
+    }
+
+    DateTime? scheduleDay(Booking b) {
+      if (b.isStay) return b.checkInDayWib;
+      final d = b.slotDate;
+      return d == null ? createdDay(b) : DateTime.utc(d.year, d.month, d.day);
+    }
+
+    bool inRange(DateTime? d, DateTime from, DateTime to) =>
+        d != null && !d.isBefore(from) && !d.isAfter(to);
+
+    var hariIni = 0, minggu = 0, bulan = 0;
+    var aktif = 0, menunggu = 0, selesai = 0, ditolak = 0, dibatalkan = 0;
+    var terjadwal = 0;
+
+    for (final b in bookings) {
+      final c = createdDay(b);
+      if (b.status != 'kedaluwarsa') {
+        if (inRange(c, today, today)) hariIni++;
+        if (inRange(c, d7, today)) minggu++;
+        if (inRange(c, d30, today)) bulan++;
+      }
+      if (c != null && !c.isBefore(d30)) {
+        switch (b.status) {
+          case 'dikonfirmasi':
+          case 'dilayani':
+            aktif++;
+          case 'menunggu':
+            menunggu++;
+          case 'selesai':
+            selesai++;
+          case 'ditolak':
+            ditolak++;
+          case 'dibatalkan':
+            dibatalkan++;
+        }
+      }
+      final sd = scheduleDay(b);
+      if (b.isOngoing && sd != null && sd.isAfter(today)) terjadwal++;
+    }
+
+    const tampilHariIni = ['menunggu', 'dikonfirmasi', 'dilayani', 'selesai'];
+    final jadwal = bookings.where((b) {
+      if (!tampilHariIni.contains(b.status)) return false;
+      final sd = scheduleDay(b);
+      return sd != null && sd == today;
+    }).toList()
+      ..sort((a, b) => (a.slotTime ?? '').compareTo(b.slotTime ?? ''));
+
+    final perLayanan = <String, int>{};
+    for (final b in bookings) {
+      if (_gagal.contains(b.status)) continue;
+      if (!inRange(createdDay(b), d30, today)) continue;
+      final name = b.serviceName ?? 'Layanan dihapus';
+      perLayanan[name] = (perLayanan[name] ?? 0) + 1;
+    }
+    final top = perLayanan.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    return ClinicReport(
+      hariIni: hariIni,
+      tujuhHari: minggu,
+      tigaPuluhHari: bulan,
+      aktif: aktif,
+      menunggu: menunggu,
+      selesai: selesai,
+      ditolak: ditolak,
+      dibatalkan: dibatalkan,
+      terjadwal: terjadwal,
+      jadwalHariIni: jadwal,
+      layananTerlaris: top.take(5).toList(),
+    );
   }
 
   // ---------- LAPORAN (FR-26) ----------
@@ -686,4 +934,74 @@ class AddSlotsResult {
   final List<DateTime> created;
   final List<SlotFailure> failed;
   AddSlotsResult({required this.created, required this.failed});
+}
+
+/// Dokter yang melayani dan admin yang menerima satu booking (klinik).
+class BookingStaff {
+  final String? doctorId;
+  final String? doctorName;
+  final String? confirmedByName;
+  final DateTime? confirmedAt;
+  const BookingStaff({
+    this.doctorId,
+    this.doctorName,
+    this.confirmedByName,
+    this.confirmedAt,
+  });
+}
+
+/// Dokter terverifikasi di sebuah klinik.
+class ClinicDoctor {
+  final String id;
+  final String name;
+  final String? specialization;
+  const ClinicDoctor({
+    required this.id,
+    required this.name,
+    this.specialization,
+  });
+
+  /// "drh. Gigi · Bedah" (spesialisasi hanya bila ada).
+  String get label =>
+      specialization == null || specialization!.trim().isEmpty
+          ? name
+          : '$name · $specialization';
+}
+
+/// Pendapatan booking selesai pada satu periode.
+class MitraRevenue {
+  final double total;
+  final int count;
+  const MitraRevenue({required this.total, required this.count});
+}
+
+/// Ringkasan dashboard ADMIN KLINIK (tanpa pendapatan dan rating).
+class ClinicReport {
+  final int hariIni;
+  final int tujuhHari;
+  final int tigaPuluhHari;
+  final int aktif;
+  final int menunggu;
+  final int selesai;
+  final int ditolak;
+  final int dibatalkan;
+
+  /// Booking berjalan yang jadwalnya setelah hari ini.
+  final int terjadwal;
+  final List<Booking> jadwalHariIni;
+  final List<MapEntry<String, int>> layananTerlaris;
+
+  const ClinicReport({
+    required this.hariIni,
+    required this.tujuhHari,
+    required this.tigaPuluhHari,
+    required this.aktif,
+    required this.menunggu,
+    required this.selesai,
+    required this.ditolak,
+    required this.dibatalkan,
+    required this.terjadwal,
+    required this.jadwalHariIni,
+    required this.layananTerlaris,
+  });
 }
