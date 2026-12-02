@@ -11,6 +11,7 @@ import 'package:pawku/features/booking/petshop_list_screen.dart';
 import 'package:pawku/features/account/edit_profile_screen.dart';
 import 'package:pawku/features/home/widgets/mitra_tab.dart';
 import 'package:pawku/features/home/widgets/settings_tab.dart';
+import 'package:pawku/features/vet_application/vet_application_status_screen.dart';
 import 'package:pawku/features/premium/premium_entry.dart';
 
 /// Tab Profil: identitas akun, status langganan, pintasan data pribadi,
@@ -78,6 +79,8 @@ class _ProfileTabState extends State<ProfileTab> with ReconnectRefresh {
         return 'Admin';
       case 'super_admin':
         return 'Super Admin';
+      case 'dokter_hewan':
+        return 'Dokter Hewan';
       default:
         return 'Pengguna';
     }
@@ -298,6 +301,17 @@ class _ProfileTabState extends State<ProfileTab> with ReconnectRefresh {
             color: AppColors.primary,
             soft: AppColors.primarySoft,
             onTap: _openMitra,
+          ),
+          _MenuItemData(
+            icon: Icons.medical_services_outlined,
+            title: 'Ajukan Dokter Hewan',
+            color: AppColors.primary,
+            soft: AppColors.primarySoft,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const VetApplicationStatusScreen(),
+              ),
+            ),
           ),
           _MenuItemData(
             icon: Icons.history,
