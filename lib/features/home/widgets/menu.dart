@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pawku/core/theme.dart';
+import 'package:pawku/features/vets/vet_list_screen.dart';
 
 /// Halaman menu lengkap PawKu. Semua aksi dikirim dari HomeTab lewat
 /// callback, jadi halaman ini hanya menampilkan dan menutup dirinya dulu
@@ -19,6 +20,7 @@ class MenuScreen extends StatelessWidget {
   final VoidCallback? onMyCats;
   final VoidCallback? onBooking;
   final VoidCallback? onFindPetshop;
+  final VoidCallback? onFindVet; // opsional, default: buka VetListScreen
   // Mitra
   final VoidCallback? onBecomeMitra;
 
@@ -35,31 +37,99 @@ class MenuScreen extends StatelessWidget {
     this.onMyCats,
     this.onBooking,
     this.onFindPetshop,
+    this.onFindVet,
     this.onBecomeMitra,
   });
 
   @override
   Widget build(BuildContext context) {
+    // Diambil sebelum menu ditutup, supaya tetap valid saat aksi dijalankan.
+    final nav = Navigator.of(context);
+
     final sections = <_MenuSection>[
       _MenuSection('Layanan Mitra', [
-        _MenuItem(Icons.storefront_outlined, 'PawShop', AppColors.primary, onShop),
-        _MenuItem(Icons.local_hospital_outlined, 'PawClinic', AppColors.info, onClinic),
-        _MenuItem(Icons.content_cut, 'PawGrooming', AppColors.warning, onGrooming),
-        _MenuItem(Icons.hotel_outlined, 'PawHotel', AppColors.mitraHotel, onHotel),
+        _MenuItem(
+          Icons.storefront_outlined,
+          'PawShop',
+          AppColors.primary,
+          onShop,
+        ),
+        _MenuItem(
+          Icons.local_hospital_outlined,
+          'PawClinic',
+          AppColors.info,
+          onClinic,
+        ),
+        _MenuItem(
+          Icons.content_cut,
+          'PawGrooming',
+          AppColors.warning,
+          onGrooming,
+        ),
+        _MenuItem(
+          Icons.hotel_outlined,
+          'PawHotel',
+          AppColors.mitraHotel,
+          onHotel,
+        ),
       ]),
       _MenuSection('Perawatan & Kesehatan', [
         _MenuItem(Icons.bathtub_outlined, 'Mandi', AppColors.info, onBath),
-        _MenuItem(Icons.monitor_weight_outlined, 'Berat', AppColors.primary, onWeight),
-        _MenuItem(Icons.vaccines_outlined, 'Vaksin', AppColors.success, onVaccine),
-        _MenuItem(Icons.favorite_border, 'Kesehatan', AppColors.danger, onHealth),
+        _MenuItem(
+          Icons.monitor_weight_outlined,
+          'Berat',
+          AppColors.primary,
+          onWeight,
+        ),
+        _MenuItem(
+          Icons.vaccines_outlined,
+          'Vaksin',
+          AppColors.success,
+          onVaccine,
+        ),
+        _MenuItem(
+          Icons.favorite_border,
+          'Kesehatan',
+          AppColors.danger,
+          onHealth,
+        ),
       ]),
       _MenuSection('Kucing & Booking', [
-        _MenuItem(Icons.pets_rounded, 'Kucing Saya', AppColors.primary, onMyCats),
-        _MenuItem(Icons.receipt_long_outlined, 'Booking', AppColors.warning, onBooking),
-        _MenuItem(Icons.search_rounded, 'Cari Petshop', AppColors.info, onFindPetshop),
+        _MenuItem(
+          Icons.pets_rounded,
+          'Kucing Saya',
+          AppColors.primary,
+          onMyCats,
+        ),
+        _MenuItem(
+          Icons.receipt_long_outlined,
+          'Booking',
+          AppColors.warning,
+          onBooking,
+        ),
+        _MenuItem(
+          Icons.search_rounded,
+          'Cari Petshop',
+          AppColors.info,
+          onFindPetshop,
+        ),
+        _MenuItem(
+          Icons.medical_services_outlined,
+          'Cari Dokter',
+          AppColors.success,
+          onFindVet ??
+              () => nav.push(
+                MaterialPageRoute(builder: (_) => const VetListScreen()),
+              ),
+        ),
       ]),
       _MenuSection('Kemitraan', [
-        _MenuItem(Icons.add_business_rounded, 'Jadi Mitra', AppColors.success, onBecomeMitra),
+        _MenuItem(
+          Icons.add_business_rounded,
+          'Jadi Mitra',
+          AppColors.success,
+          onBecomeMitra,
+        ),
       ]),
     ];
 
@@ -94,7 +164,7 @@ class MenuScreen extends StatelessWidget {
                     item: item,
                     onPressed: () {
                       // Tutup menu dulu, baru jalankan aksinya.
-                      Navigator.of(context).pop();
+                      nav.pop();
                       item.onTap?.call();
                     },
                   ),

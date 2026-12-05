@@ -4,6 +4,7 @@ import 'package:pawku/core/paw_loader.dart';
 import 'package:pawku/features/booking/models/booking_models.dart';
 import 'package:pawku/features/catalog/catalog_cards.dart';
 import 'package:pawku/features/catalog/catalog_repository.dart';
+import 'package:pawku/features/vets/vet_list_screen.dart'; // BARU
 import 'package:pawku/mitra/mitra_type_style.dart';
 
 /// Katalog semua layanan dari Mitra yang sudah disetujui: cari berdasarkan
@@ -151,8 +152,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide:
-                  const BorderSide(color: AppColors.primary, width: 1.6),
+              borderSide: const BorderSide(
+                color: AppColors.primary,
+                width: 1.6,
+              ),
             ),
             filled: true,
             fillColor: AppColors.surface,
@@ -164,8 +167,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 color: AppColors.primarySoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.search_rounded,
-                  size: 18, color: AppColors.primary),
+              child: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
             ),
             suffixIcon: _searchController.text.isEmpty
                 ? null
@@ -176,6 +182,71 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       setState(() {});
                     },
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // BARU: kartu pintu masuk ke katalog dokter hewan.
+  Widget _buildVetBanner() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Material(
+        color: AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const VetListScreen())),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.medical_services_outlined,
+                    size: 20,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cari Dokter Hewan',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.brown,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Lihat dokter terverifikasi dan jadwal praktiknya',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.brown,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -224,7 +295,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
       final nearest = nearestDistance(base, (c) => c.petshop);
       title = 'Tidak ada layanan dalam ${nearbyRadiusLabel(radius)}';
       if (nearest != null) {
-        subtitle = 'Layanan terdekat ada di '
+        subtitle =
+            'Layanan terdekat ada di '
             '${UserLocation.format(nearest)} dari lokasimu';
         int? next;
         for (final r in kNearbyRadii) {
@@ -235,16 +307,19 @@ class _CatalogScreenState extends State<CatalogScreen> {
         }
         action = OutlinedButton(
           onPressed: () => setState(() => _nearby = next ?? 0),
-          child: Text(next != null
-              ? 'Perluas ke ${nearbyRadiusLabel(next)}'
-              : 'Urutkan dari yang terdekat'),
+          child: Text(
+            next != null
+                ? 'Perluas ke ${nearbyRadiusLabel(next)}'
+                : 'Urutkan dari yang terdekat',
+          ),
         );
       } else {
         subtitle = 'Belum ada Mitra yang menandai lokasinya di peta';
       }
     } else if (_onlyReady && base.isEmpty) {
       title = 'Belum ada layanan siap booking';
-      subtitle = 'Layanan yang jadwalnya kosong atau penuh disembunyikan.\n'
+      subtitle =
+          'Layanan yang jadwalnya kosong atau penuh disembunyikan.\n'
           'Matikan filter "Siap booking" untuk melihat semuanya.';
       action = OutlinedButton(
         onPressed: () => setState(() => _onlyReady = false),
@@ -255,8 +330,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       subtitle = 'Coba kata kunci atau kategori lain';
     } else {
       title = 'Belum ada layanan di katalog';
-      subtitle =
-          'Layanan dari Mitra yang sudah disetujui\nakan muncul di sini';
+      subtitle = 'Layanan dari Mitra yang sudah disetujui\nakan muncul di sini';
     }
 
     return Center(
@@ -273,21 +347,25 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 color: AppColors.primarySoft,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.search_off_rounded,
-                  size: 40, color: AppColors.primary),
+              child: const Icon(
+                Icons.search_off_rounded,
+                size: 40,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(height: 18),
-            Text(title,
-                style: Theme.of(context).textTheme.headlineSmall,
-                textAlign: TextAlign.center),
+            Text(
+              title,
+              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 8),
-            Text(subtitle,
-                style: Theme.of(context).textTheme.bodyMedium,
-                textAlign: TextAlign.center),
-            if (action != null) ...[
-              const SizedBox(height: 16),
-              action,
-            ],
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            if (action != null) ...[const SizedBox(height: 16), action],
           ],
         ),
       ),
@@ -302,6 +380,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       body: Column(
         children: [
           _buildSearchField(),
+          _buildVetBanner(), // BARU
           const SizedBox(height: 6),
           _buildCategoryChips(),
           NearbyFilterBar(
@@ -333,12 +412,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Gagal memuat: ${snapshot.error}',
-                              textAlign: TextAlign.center),
+                          Text(
+                            'Gagal memuat: ${snapshot.error}',
+                            textAlign: TextAlign.center,
+                          ),
                           const SizedBox(height: 12),
                           OutlinedButton(
-                              onPressed: _reload,
-                              child: const Text('Coba lagi')),
+                            onPressed: _reload,
+                            child: const Text('Coba lagi'),
+                          ),
                         ],
                       ),
                     ),
@@ -359,10 +441,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             _nearby == 0
                                 ? '${items.length} layanan, diurutkan dari yang terdekat'
                                 : '${items.length} layanan dalam ${nearbyRadiusLabel(_nearby!)}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(fontSize: 12),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodyMedium?.copyWith(fontSize: 12),
                           ),
                         ),
                       ),
